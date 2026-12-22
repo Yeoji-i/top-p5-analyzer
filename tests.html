@@ -1,0 +1,133 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><title>Tests TOP P5</title>
+<body style="font:15px monospace;background:#10151b;color:#e6ebef"><pre id="o"></pre>
+<script src="js/data.js"></script><script src="js/parser.js"></script><script src="js/core.js"></script><script src="js/delta.js"></script><script src="js/sigma.js"></script><script src="js/omega.js"></script><script src="js/fflogs.js"></script><script src="js/demo.js"></script>
+<script>
+const out = []; let ko = 0;
+const ok = (n, c) => { if (!c) ko++; out.push(`${c ? 'ok  ' : 'KO  '} ${n}`); };
+const run = (k, o) => { const p = new TOP.LogParser(); TOP.demoLog(k, o).split('\n').forEach((l) => l && p.feed(l)); return [p, TOP.MECHS[Object.keys(TOP.MECHS).find((m) => k.startsWith(m)) || 'delta'].analyze(p.pulls[0])]; };
+const st = (r) => Object.fromEntries(r.checks.map((c) => [c.id, c.status]));
+for (const eyeDeg of [135, 0, -60]) {
+  let [p, r] = run('propre', { eyeDeg });
+  ok(`propre ${eyeDeg}° : 1 pull, 8 joueurs`, p.pulls.length === 1 && r.ids.length === 8);
+  ok(`propre ${eyeDeg}° : tout est validé`, Object.values(st(r)).every((s) => s === 'ok') && r.verdict.status === 'ok');
+  ok(`propre ${eyeDeg}° : 6 dynamis`, r.ids.filter((i) => r.P[i].dynamis === 1).length === 6);
+  ok(`propre ${eyeDeg}° : placement attendu à moins de 1,5 y`, [10.5, 17, 23.2, 28.5, 33.5, 46.5].every((t) => r.ids.every((i) => TOP.geo.dist(TOP.MECHS.delta.expected(r, i, t), r.at(i, t)) < 1.5)));
+  [, r] = run('poings', { eyeDeg });
+  ok(`poings ${eyeDeg}° : cause trouvée`, r.verdict.title.includes('Poings') && r.deaths.length === 8 && st(r).hw === 'na');
+  [, r] = run('hello', { eyeDeg });
+  ok(`hello ${eyeDeg}° : cause trouvée`, r.verdict.title.includes('Hello') && st(r).arms === 'ok');
+}
+const near = (r, i, t, d) => { const e = TOP.MECHS.sigma.expected(r, i, t); return e && TOP.geo.dist(e, r.at(i, t)) < d; };
+for (const o of [{}, { glitch: 'mid', steel: true, rot: 1, northDeg: 45, f2Deg: -90 }, { flip: true, steel: true, northDeg: -90, f2Deg: 180 }, { glitch: 'mid', flip: true, rot: 1, northDeg: -45, f2Deg: 0 }]) {
+  const n = `sigma ${JSON.stringify(o)}`;
+  let [p, r] = run('sigma-propre', o);
+  ok(`${n} : Delta et Sigma lus dans le même pull`, p.pulls.length === 1 && p.pulls[0].trios.delta.done && p.pulls[0].trios.sigma.done && TOP.MECHS.delta.analyze(p.pulls[0]).verdict.status === 'ok');
+  ok(`${n} : tout est validé`, r.checks.length === 11 && Object.values(st(r)).every((s) => s === 'ok') && r.verdict.status === 'ok');
+  ok(`${n} : dynamis 4 × 2 et 4 × 1`, r.ids.filter((i) => r.P[i].dynamis === 2).length === 4 && r.ids.filter((i) => r.P[i].dynamis === 1).length === 4);
+  const off = [12, 22, 30.5, 34.5, 48, 51.9, 55, 59].filter((t) => !r.ids.every((i) => near(r, i, t, 2)));
+  ok(`${n} : placement attendu à moins de 2 y${off.length ? ` (raté à ${off})` : ''}`, !off.length);
+}
+for (const o of [{}, { northDeg: 45, f2Deg: -90, rot: 1, flip: true }]) {
+  const n = JSON.stringify(o);
+  let [, r] = run('sigma-distance', o);
+  ok(`distance ${n} : cause trouvée`, r.verdict.title.includes('Remote Glitch') && r.checks.find((c) => c.id === 'glitch').players.length === 2);
+  [, r] = run('sigma-tours', o);
+  ok(`tours ${n} : cause trouvée`, r.verdict.title.includes('Tours') && st(r).glitch2 === 'ok' && st(r).hw === 'na' && r.deaths.length === 8);
+  [, r] = run('sigma-laser', o);
+  ok(`laser ${n} : cause trouvée`, r.verdict.title.includes('Rear Lasers') && r.checks.find((c) => c.id === 'rear').players.length === 1);
+}
+const omegaNear = (r, i, t) => { const e = TOP.MECHS.omega.expected(r, i, t); return e && TOP.geo.dist(e, r.at(i, t)) < 2; };
+// Les quatre combinaisons d'armes, les deux ordres de cônes, plusieurs orientations.
+for (const o of [{}, { frontFirst: true, sets: [[-45, true, true], [45, false, false]], monDeg: -90, beetleDeg: 90 }, { sets: [[-135, false, false], [-45, true, true]], beetleDeg: 0 }, { frontFirst: true, sets: [[45, false, true], [135, true, false]], monDeg: -90, beetleDeg: -90 }]) {
+  const n = `omega ${JSON.stringify(o)}`;
+  let [p, r] = run('omega-propre', o);
+  ok(`${n} : trois trios dans le même pull`, p.pulls.length === 1 && Object.keys(TOP.MECHS).every((k) => p.pulls[0].trios[k].done && TOP.MECHS[k].analyze(p.pulls[0]).verdict.status === 'ok'));
+  ok(`${n} : tout est validé`, r.checks.length === 8 && Object.values(st(r)).every((s) => s === 'ok'));
+  const off = [17, 22.5, 34, 50].filter((t) => !r.ids.every((i) => omegaNear(r, i, t)));
+  ok(`${n} : placement attendu à moins de 2 y${off.length ? ` (raté à ${off})` : ''}`, !off.length);
+  [, r] = run('omega-esquive', o);
+  ok(`esquive ${n} : cause trouvée`, r.verdict.title.includes('Esquive 2') && r.checks.find((c) => c.id === 'dodge2').players.length === 1 && /Damage Down/.test(r.verdict.detail));
+  [, r] = run('omega-moniteur', o);
+  ok(`moniteur ${n} : cause trouvée`, r.verdict.status === 'warn' && r.verdict.title.includes('Moniteurs') && st(r).dynamis === 'warn');
+  [, r] = run('omega-blaster', o);
+  ok(`blaster ${n} : cause trouvée`, r.verdict.title.includes('Blaster') && r.checks.find((c) => c.id === 'blast').players.sort().join() === '10000001,10000008');
+}
+// --- FFLogs : un log simulé est traduit en événements FFLogs, avec les manques constatés sur un vrai rapport :
+// pas d'apparition d'acteurs, pas de position au début des casts, tours tirées depuis le centre.
+const toFflogs = (log) => {
+  const JOB = { 19: 'Paladin', 21: 'Warrior', 24: 'WhiteMage', 40: 'Sage', 34: 'Samurai', 22: 'Dragoon', 38: 'Dancer', 42: 'Pictomancer' };
+  const ids = {}, actors = [], events = [], num = (x) => (x === '' || x === undefined ? NaN : +x);
+  let t0 = null;
+  const actor = (h, o) => { if (!h || h === 'E0000000') return -1; if (!ids[h]) { ids[h] = actors.length + 1; actors.push({ id: ids[h], type: h[0] === '1' ? 'Player' : 'NPC', name: h, gameID: 0 }); } if (o) Object.assign(actors[ids[h] - 1], o); return ids[h]; };
+  const res = (f, hp, xy) => (Number.isFinite(num(f[xy])) ? { hitPoints: num(f[hp]) || 0, maxHitPoints: num(f[hp + 1]) || 0, x: Math.round(f[xy] * 100), y: Math.round(f[xy + 1] * 100), facing: Math.round(-100 * f[xy + 3] - 150 * Math.PI) } : undefined);
+  let pack = 0;
+  for (const l of log.split('\n')) {
+    const f = l.split('|'); if (f.length < 4) continue;
+    const ms = TOP.time(f[1]); t0 ??= ms; const e = { timestamp: Math.round(ms - t0), fight: 1 };
+    const ab = parseInt(f[4], 16);
+    switch (f[0]) {
+      case '03': actor(f[2], f[2][0] === '1' ? { subType: JOB[parseInt(f[4], 16)] } : { gameID: +f[10] }); break;
+      case '38': if (f[2][0] === '1') actor(f[2], { subType: JOB[parseInt(f[4].slice(-2), 16)] }); break;
+      case '20': events.push({ ...e, type: 'begincast', sourceID: actor(f[2]), targetID: actor(f[6]), abilityGameID: ab, duration: Math.round(f[8] * 1000) }); break;
+      case '21': case '22': {
+        const src = res(f, 34, 40), base = { ...e, sourceID: actor(f[2]), targetID: actor(f[6]), abilityGameID: ab, sourceResources: src && (['7B04', '7B05'].includes(f[4]) ? { ...src, x: 10000, y: 10000 } : src), targetResources: res(f, 24, 30), packetID: ++pack };
+        if (!events.some((q) => q.type === 'cast' && q.timestamp === e.timestamp && q.sourceID === base.sourceID && q.abilityGameID === ab)) events.push({ ...base, type: 'cast' });
+        const v = parseInt(f[9], 16) || 0;
+        if (f[6] && v) events.push({ ...base, type: 'calculateddamage', amount: (v >>> 16) + (v & 0x4000 ? (v & 0xff) << 16 : 0) });
+        break;
+      }
+      case '26': { const q = { ...e, type: 'applydebuff', sourceID: actor(f[5]), targetID: actor(f[7]), abilityGameID: 1000000 + parseInt(f[2], 16), duration: f[4] * 1000 }, n = parseInt(f[9], 16) || 0; events.push(q); if (n > 1) events.push({ ...q, type: 'applydebuffstack', stack: n }); break; }
+      case '30': events.push({ ...e, type: 'removedebuff', sourceID: actor(f[5]), targetID: actor(f[7]), abilityGameID: 1000000 + parseInt(f[2], 16) }); break;
+      case '27': events.push({ ...e, type: 'headmarker', sourceID: actor(f[2]), targetID: -1, markerID: parseInt(f[6], 16) }); break;
+      case '35': events.push({ ...e, type: 'tether', sourceID: actor(f[2]), targetID: actor(f[4]), tetherID: parseInt(f[8], 16) }); break;
+      case '25': events.push({ ...e, type: 'death', sourceID: -1, targetID: actor(f[2]) }); break;
+      case '24': case '37': case '39': { // des soins du groupe donnent les PV et les positions
+        const r = f[0] === '39' ? res(f, 4, 10) : f[0] === '37' ? res(f, 5, 11) : res(f, 7, 13);
+        if (r && f[2][0] === '1') events.push({ ...e, type: 'heal', sourceID: actor(f[2]), targetID: actor(f[2]), abilityGameID: 1, targetResources: r });
+        break;
+      }
+      case '271': events.push({ ...e, type: 'cast', sourceID: actor(f[2]), targetID: -1, abilityGameID: 2, sourceResources: { hitPoints: 1, maxHitPoints: 1, x: Math.round(f[6] * 100), y: Math.round(f[7] * 100), facing: Math.round(-100 * f[3] - 150 * Math.PI) } }); break;
+    }
+  }
+  const end = Math.round(TOP.time(log.trimEnd().split('\n').at(-1).split('|')[1]) - t0);
+  const players = actors.filter((a) => a.type === 'Player').map((a) => a.id);
+  return { events, report: { code: 'abcdefghijklmnop', title: 'simulé', startTime: Date.UTC(2026, 11, 22), masterData: { actors }, fights: [{ id: 1, name: 'TOP', encounterID: 1077, gameZone: { id: 1122 }, kill: false, startTime: 0, endTime: end, lastPhase: 5, friendlyPlayers: players }] } };
+};
+const viaFflogs = (k, o) => {
+  const { events, report } = toFflogs(TOP.demoLog(k, o)), cast = new Set(Object.keys(TOP.TRIO_OF).map((h) => parseInt(h, 16)));
+  const p = TOP.fflogs.pullsOf(report, events.filter((e) => /cast$/.test(e.type) && cast.has(e.abilityGameID)))[0];
+  for (const key in p.trios) { const q = p.trios[key]; TOP.fflogs.fill(p, key, events.filter((e) => e.timestamp >= q.at && e.timestamp <= q.to), events.filter((e) => e.abilityGameID === 1003444), p.remote.ctx); }
+  return [p, TOP.MECHS[Object.keys(TOP.MECHS).find((m) => k.startsWith(m)) || 'delta'].analyze(p)];
+};
+for (const k of Object.keys(TOP.SCENARIOS)) {
+  const [, a] = run(k, {}), [p, b] = viaFflogs(k, {});
+  const diff = a.checks.filter((c) => b.checks.find((x) => x.id === c.id)?.status !== c.status).map((c) => c.id);
+  ok(`fflogs ${k} : mêmes verdicts que le log ACT${diff.length ? ` (écart : ${diff})` : ''}`, !diff.length && b.verdict.title === a.verdict.title && b.deaths.length === a.deaths.length);
+  const who = (r) => r.ids.map((i) => `${r.P[i].job}${r.P[i].hw}${r.P[i].before}${r.P[i].dynamis}${st(r).towers === 'ok' ? r.P[i].tower : ''}`).sort().join();
+  ok(`fflogs ${k} : mêmes joueurs, debuffs, tours et stacks`, b.ids.length === 8 && who(a) === who(b));
+  ok(`fflogs ${k} : trios trouvés`, Object.values(p.trios).every((t) => t.raw.length > 50));
+}
+{
+  const r = viaFflogs('sigma-tours', {})[1];
+  ok('fflogs tours ratées : les trois joueurs hors des tours réussies sont nommés', r.ids.filter((i) => r.verdict.detail.includes(`{${i}}`)).map((i) => r.P[i].job).sort().join() === 'PLD,SGE,WAR');
+  const u = TOP.fflogs.parseUrl;
+  ok('fflogs : liens reconnus', u('https://www.fflogs.com/reports/aBcDeFgHiJkLmNoP?fight=12&type=casts').fight === 12 && u('https://fr.fflogs.com/reports/aBcDeFgHiJkLmNoP#fight=last').fight === 'last' && u('aBcDeFgHiJkLmNoP').code === 'aBcDeFgHiJkLmNoP' && u('https://www.fflogs.com/character/eu/x') === null && u('') === null);
+  const line = (...f) => f.join('|').split('|'), n = {}, s = {};
+  TOP.trackDynamis(line('26', '', 'D74', '', '9999', 'AA', '', 'J', '', '01'), n, s);
+  TOP.trackDynamis(line('26', '', 'D74', '', '9999', 'BB', '', 'J', '', '02'), n, s);
+  TOP.trackDynamis(line('30', '', 'D74', '', '', 'AA', '', 'J', '', '00'), n, s);
+  ok('dynamis : la perte de l’ancien statut ne remet pas le compte à zéro', n.J === 2);
+  TOP.trackDynamis(line('30', '', 'D74', '', '', 'BB', '', 'J', '', '00'), n, s);
+  ok('dynamis : la perte du dernier statut le remet à zéro', n.J === undefined);
+}
+(async () => {
+  // Reprise d'un log en cours d'écriture : deux lectures doivent donner le même résultat qu'une seule.
+  const full = TOP.demoLog('hello'), p = new TOP.LogParser(), cut = Math.floor(full.length * 0.8);
+  const at = await TOP.readLog(new Blob([full.slice(0, cut)]), p, 0);
+  await TOP.readLog(new Blob([full]), p, at);
+  ok('lecture en deux fois', TOP.MECHS.delta.analyze(p.pulls[0]).verdict.title.includes('Hello'));
+  window.failed = ko;
+  out.push('', ko ? `${ko} échec(s)` : 'Tout passe.');
+  document.querySelector('#o').textContent = out.join('\n');
+})();
+</script></body></html>

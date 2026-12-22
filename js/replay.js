@@ -1,0 +1,103 @@
+// Rendu du replay sur canvas.
+(() => {
+  const { D, dir, sub } = TOP.geo;
+  const COL = { green: '#57cf8c', blue: '#64adff', circle: '#ff9068', cross: '#64adff', triangle: '#57cf8c', square: '#e08bd8', two: '#e08bd8', one: '#64adff', none: '#c3ccd3', danger: '#ff6b62', amber: '#ffb547', A: '#ffd75e', B: '#7fd4ff' };
+  const MARK = { 0: ['A', '#ff7b73'], 1: ['B', '#ffd75e'], 2: ['C', '#64adff'], 3: ['D', '#c58bff'], 4: ['1', '#ff7b73'], 5: ['2', '#ffd75e'], 6: ['3', '#64adff'], 7: ['4', '#c58bff'] };
+
+  TOP.Replay = class {
+    constructor(canvas, r, opts) {
+      this.cv = canvas; this.r = r; this.opts = opts; this.t = 0;
+      this.ro = new ResizeObserver(() => this.draw());
+      this.ro.observe(canvas);
+    }
+    destroy() { this.ro.disconnect(); }
+
+    draw() {
+      const { cv, r, opts, t } = this, M = TOP.MECHS[r.key];
+      const w = cv.clientWidth, dpr = window.devicePixelRatio || 1;
+      if (!w) return;
+      if (cv.width !== Math.round(w * dpr)) { cv.width = cv.height = Math.round(w * dpr); }
+      const g = cv.getContext('2d');
+      const F = opts.rotate ? (M.frameAt ? M.frameAt(r, t) : r.F) : null;
+      const s = w / 48;
+      const pt = (p) => {
+        if (F) { const l = F.loc(p); return [w / 2 + l.x * s, w / 2 + l.z * s]; }
+        return [w / 2 + (p.x - 100) * s, w / 2 + (p.y - 100) * s];
+      };
+      // angle canvas d'un cap FFXIV
+      const ca = (h) => { const o = pt({ x: 100, y: 100 }), v = dir(h), q = pt({ x: 100 + v.x, y: 100 + v.y }); return Math.atan2(q[1] - o[1], q[0] - o[0]); };
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      g.clearRect(0, 0, w, w);
+      const circle = (p, rad, fill, stroke, lw = 1.5) => {
+        const [x, y] = pt(p); g.beginPath(); g.arc(x, y, rad * s, 0, 7);
+        if (fill) { g.fillStyle = fill; g.fill(); }
+        if (stroke) { g.strokeStyle = stroke; g.lineWidth = lw; g.stroke(); }
+      };
+      const text = (str, x, y, col, size = 12, weight = 600) => { g.font = `${weight} ${size}px "Segoe UI", system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = col; g.fillText(str, x, y); };
+      const ray = (o, h, half, len, fill) => {
+        const [x, y] = pt(o); g.save(); g.translate(x, y); g.rotate(ca(h)); g.fillStyle = fill; g.fillRect(0, -half * s, len * s, half * 2 * s); g.restore();
+      };
+      const cone = (o, h, half, len, fill) => {
+        const [x, y] = pt(o), a = ca(h); g.beginPath(); g.moveTo(x, y); g.arc(x, y, len * s, a - half, a + half); g.closePath(); g.fillStyle = fill; g.fill();
+      };
+
+      // Sol
+      circle(TOP.C, 20, '#1d2731', '#46545f', 2);
+      g.save();
+      { const [x, y] = pt(TOP.C); g.beginPath(); g.arc(x, y, 20 * s, 0, 7); g.clip(); }
+      g.strokeStyle = '#2b3742'; g.lineWidth = 1;
+      for (const rad of [6.7, 13.3]) circle(TOP.C, rad, null, '#2b3742', 1);
+      for (let a = 0; a < 180; a += 45) { const v = dir(a * D); g.beginPath(); g.moveTo(...pt({ x: 100 + v.x * 20, y: 100 + v.y * 20 })); g.lineTo(...pt({ x: 100 - v.x * 20, y: 100 - v.y * 20 })); g.stroke(); }
+
+      // AoE
+      const hot = (a, b) => t >= a && t <= b;
+      const npcOn = (u, a, b, lab) => { if (!u || !hot(a, b)) return; const v = sub(u, TOP.C), n = Math.hypot(v.x, v.y) || 1; const [x, y] = pt({ x: 100 + v.x / n * 21.8, y: 100 + v.y / n * 21.8 }); text(lab, x, y, COL.amber, 13); };
+      const G = { g, s, pt, hot, circle, text, ray, cone, npcOn, COL };
+      M.under(r, t, G);
+      for (const [c, col] of [[r.near, '255,120,190'], [r.far, '150,130,255']]) c.forEach((st) => { if (hot(st.t - 0.5, st.t + 0.7)) st.ids.slice(0, 1).forEach((id) => circle(r.at(id, st.t), st.k ? 4 : 8, `rgba(${col},.4)`)); });
+      g.restore();
+
+      // Repères au sol
+      for (const k in r.marks) { const [x, y] = pt(r.marks[k]); g.globalAlpha = 0.45; text(MARK[k]?.[0] ?? k, x, y, MARK[k]?.[1] ?? '#fff', Math.max(12, s * 1.5)); g.globalAlpha = 1; }
+
+      M.over(r, t, G);
+
+      // Tethers
+      for (const q of r.pairs) {
+        const line = M.pairLine(r, q, t);
+        if (!line) continue;
+        const [a, b] = q.ids.map((id) => r.at(id, t));
+        if (!a || !b) continue;
+        g.beginPath(); g.moveTo(...pt(a)); g.lineTo(...pt(b)); g.strokeStyle = line.bad ? COL.danger : COL[q.color]; g.lineWidth = line.solid ? 3 : 1.5;
+        g.setLineDash(line.solid ? [] : [5, 5]); g.stroke(); g.setLineDash([]);
+      }
+
+      // Placement attendu
+      if (opts.expected) for (const id of r.ids) {
+        if (opts.sel && opts.sel !== id) continue;
+        const e = M.expected(r, id, t); if (!e) continue;
+        const [x, y] = pt(e); g.beginPath(); g.arc(x, y, 0.95 * s, 0, 7); g.setLineDash([3, 3]); g.lineWidth = 1.5; g.strokeStyle = COL[r.P[id].color] || COL.none; g.stroke(); g.setLineDash([]);
+        const q = r.at(id, t);
+        if (opts.sel && q) { g.beginPath(); g.moveTo(...pt(q)); g.lineTo(x, y); g.lineWidth = 1; g.stroke(); }
+      }
+
+      // Joueurs
+      const R = Math.max(10, s * 0.95);
+      const order = [...r.ids].sort((a, b) => (a === opts.sel) - (b === opts.sel));
+      for (const id of order) {
+        const p = r.P[id], q = r.at(id, t); if (!q) continue;
+        const [x, y] = pt(q), live = r.alive(id, t), col = COL[p.color] || COL.none;
+        g.globalAlpha = live ? 1 : 0.35;
+        if (Number.isFinite(q.h) && live) { const a = ca(q.h); g.beginPath(); g.moveTo(x + Math.cos(a) * (R + 6), y + Math.sin(a) * (R + 6)); g.lineTo(x + Math.cos(a + 0.5) * R, y + Math.sin(a + 0.5) * R); g.lineTo(x + Math.cos(a - 0.5) * R, y + Math.sin(a - 0.5) * R); g.fillStyle = col; g.fill(); }
+        g.beginPath(); g.arc(x, y, R, 0, 7); g.fillStyle = id === opts.sel ? '#fff' : col; g.fill();
+        if (q.est) { g.setLineDash([2, 3]); g.lineWidth = 2; g.strokeStyle = '#10151b'; g.stroke(); g.setLineDash([]); }
+        text(live ? p.job : '✕', x, y, '#0d1217', Math.max(9, R * 0.72), 700);
+        const badge = M.badge(r, p, t);
+        if (badge) { g.beginPath(); g.arc(x + R * 0.9, y - R * 0.9, R * 0.5, 0, 7); g.fillStyle = COL[badge[1]]; g.fill(); text(badge[0], x + R * 0.9, y - R * 0.9, '#0d1217', Math.max(8, R * 0.6), 700); }
+        const tags = M.tags(r, p, t).filter(Boolean);
+        if (tags.length) text(tags.join(' '), x, y + R + 9, '#fff', 11);
+        g.globalAlpha = 1;
+      }
+    }
+  };
+})();

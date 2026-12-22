@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TOP P5 Analyzer</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>TOP P5 <span>Delta, Sigma, Omega</span></h1>
+  <div class="actions">
+    <button id="open" class="primary">Ouvrir un log ACT</button>
+    <button id="fflogs">Importer de FFLogs</button>
+    <input id="file" type="file" accept=".log,.txt" hidden>
+    <button id="refresh" hidden>Relire le log</button>
+    <label id="liveWrap" hidden><input type="checkbox" id="live"> Suivi en direct</label>
+    <select id="demo" aria-label="Charger un pull simulé"></select>
+  </div>
+</header>
+<dialog id="ffl" aria-labelledby="fflTitle">
+  <form id="fflForm">
+    <h2 id="fflTitle">Importer un rapport FFLogs</h2>
+    <label>Lien du rapport ou du pull
+      <input type="text" id="fflUrl" required placeholder="https://www.fflogs.com/reports/…" spellcheck="false" autocomplete="off"></label>
+    <fieldset id="fflKey">
+      <legend>Ta clé FFLogs, à entrer une seule fois</legend>
+      <p>Elle est gratuite. Ouvre <a href="https://www.fflogs.com/api/clients/" target="_blank" rel="noreferrer">fflogs.com/api/clients</a>, crée un client avec le nom de ton choix et l’adresse de redirection <code>http://localhost</code>, sans cocher « Public Client ». Copie ensuite les deux valeurs ici.</p>
+      <label>Client ID <input type="text" id="fflId" spellcheck="false" autocomplete="off"></label>
+      <label>Client Secret <input type="password" id="fflSecret" autocomplete="off"></label>
+      <label class="inline"><input type="checkbox" id="fflKeep" checked> Rester connecté sur cet appareil</label>
+      <p>Le secret ne va qu’à FFLogs et n’est pas enregistré. Seul l’accès temporaire que FFLogs donne en échange l’est, si la case est cochée.</p>
+    </fieldset>
+    <p id="fflErr" class="err" role="alert" hidden></p>
+    <div class="row"><button type="button" id="fflForget">Oublier la clé</button><span></span><button type="button" id="fflCancel">Annuler</button><button class="primary" id="fflGo">Importer</button></div>
+  </form>
+</dialog>
+<div id="progress" hidden><i></i></div>
+<div id="layout">
+  <aside>
+    <div class="filters">
+      <label>Afficher <select id="reach"></select></label>
+      <label>Durée min. <input type="number" id="minLen" min="0" max="20" step="0.5" value="0"> min</label>
+    </div>
+    <p id="source"></p>
+    <ol id="pulls"></ol>
+  </aside>
+  <main id="main"></main>
+</div>
+<script src="js/data.js"></script>
+<script src="js/parser.js"></script>
+<script src="js/core.js"></script>
+<script src="js/delta.js"></script>
+<script src="js/sigma.js"></script>
+<script src="js/omega.js"></script>
+<script src="js/fflogs.js"></script>
+<script src="js/demo.js"></script>
+<script src="js/replay.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
