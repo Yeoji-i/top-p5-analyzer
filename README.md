@@ -2,8 +2,10 @@
 
 Analyse et rejoue The Omega Protocol (Ultimate) à partir d'un log réseau ACT ou d'un rapport FFLogs. Couvre :
 
+- **P1** : Program Loop et Pantokrator ;
 - **P2** : Party Synergy, avec la forme et le partenaire de chaque joueur ;
 - **P3** : Hello, World, puis les moniteurs (Oversampled Wave Cannon) ;
+- **P4** : Wave Cannon, avec Blue Screen ;
 - **P5** : Run: Dynamis Delta, Sigma et Omega ;
 - **P6** : Cosmo Arrow 1, Wave Cannon 1, Cosmo Arrow 2, Wave Cannon 2, Cosmo Meteor, Magic Number.
 
@@ -11,7 +13,7 @@ Inspiré du principe d'analyzer.wtfdig.info.
 
 ## Utilisation
 
-Ouvrir `index.html` dans Chrome ou Edge, puis « Ouvrir un log ACT » (`%APPDATA%\Advanced Combat Tracker\FFXIVLogs`). Le fichier est lu dans le navigateur, il n'est jamais envoyé. « Suivi en direct » relit la fin du log toutes les 5 s et ouvre la dernière mécanique terminée. Un pull a un onglet par mécanique atteinte. « Afficher » filtre les pulls selon la mécanique atteinte.
+Ouvrir `index.html` dans Chrome ou Edge, puis « Ouvrir un log ACT » (`%APPDATA%\Advanced Combat Tracker\FFXIVLogs`). Le fichier est lu dans le navigateur, il n'est jamais envoyé. « Suivi en direct » relit la fin du log toutes les 5 s et ouvre la dernière mécanique terminée. Un pull a un onglet par mécanique atteinte. « Afficher » filtre les pulls selon la mécanique atteinte ; par défaut, ceux arrêtés en P1 sont cachés dès qu'un pull va plus loin.
 
 « Importer de FFLogs » prend le lien d'un rapport ou d'un pull (`?fight=12`, `?fight=last`). Au premier import, il faut une clé gratuite : créer un client sur fflogs.com/api/clients, puis copier le Client ID et le Client Secret. Le secret n'est pas enregistré, seul le jeton rendu par FFLogs peut l'être (`localStorage`). Un pull n'est téléchargé qu'à son ouverture. Le rapport doit être public ou « unlisted ».
 
@@ -32,11 +34,11 @@ Clavier : espace pour lire ou mettre en pause, flèches pour avancer de 0,25 s (
 - `js/data.js` : ID de casts, statuts, tethers, acteurs, et `TOP.MECHS`, la liste des mécaniques avec leur phase et leurs étapes.
 - `js/parser.js` : découpe le log en pulls, garde les lignes brutes de chaque mécanique (75 s à partir du cast en P5, la durée de la mécanique plus 14 s ailleurs) et les stacks de Dynamis.
 - `js/core.js` : commun aux mécaniques (lecture des lignes, joueurs, zones, malus de Glitch, Hello, World de P5, verdict).
-- `js/synergy.js` (P2), `js/hello3.js` et `js/monitors.js` (P3), `js/delta.js`, `js/sigma.js`, `js/omega.js` (P5), `js/p6.js` : assignations, vérifications, placement de la strat LPDU, dessin et colonnes du tableau. Une nouvelle mécanique = une entrée dans `TOP.MECHS` et un fichier de ce type.
+- `js/p1.js`, `js/synergy.js` (P2), `js/hello3.js` et `js/monitors.js` (P3), `js/p4.js`, `js/delta.js`, `js/sigma.js`, `js/omega.js` (P5), `js/p6.js` : assignations, vérifications, placement de la strat LPDU, dessin et colonnes du tableau. Une nouvelle mécanique = une entrée dans `TOP.MECHS` et un fichier de ce type.
 - `js/fflogs.js` : client de l'API v2 de FFLogs, et conversion des événements en lignes ACT pour que l'analyse soit la même.
 - `js/recap.js` : calcul du bilan. `js/waymarks.js` : marqueurs au sol de l'utilisateur.
 - `js/replay.js` : dessin. `js/app.js` : interface.
-- `js/demo.js` (P5) et `js/demo2.js` (P2, P3, P6) : pulls simulés, produits au format ACT. `tests.html` : à ouvrir pour lancer les tests.
+- `js/demo.js` (P5), `js/demo2.js` (P2, P3, P6) et `js/demo3.js` (P1, P4) : pulls simulés, produits au format ACT. `tests.html` : à ouvrir pour lancer les tests.
 
 ## Ce qui est vérifié, et sur quoi
 
@@ -53,7 +55,7 @@ Clavier : espace pour lire ou mettre en pause, flèches pour avancer de 0,25 s (
 
 - FFLogs ne donne une position que lorsqu'un joueur agit ou est touché. Boss inciblable, l'écart entre deux positions dépasse souvent 4 s (Party Synergy, Sigma). Le trajet entre les deux est une supposition.
 - Quand cette supposition contredit le log (joueur dessiné dans une zone sans être touché, ou l'inverse), il est déplacé à l'endroit cohérent le plus proche. Une position mesurée ne bouge jamais, et une position estimée ne change aucun verdict. Le replay montre ces joueurs pâles, à contour pointillé.
-- Contrôle sur les pulls publics : zones de P2, P3, P5 et P6 d'accord avec les positions mesurées, hors quelques cas isolés près des bords. Aucun joueur touché n'est hors de la zone.
+- Contrôle sur les pulls publics : zones de toutes les phases d'accord avec les positions mesurées, hors quelques cas isolés près des bords. Aucun joueur touché n'est hors de la zone.
 - Lignes de Cosmo Arrow et cercles d'exaflares : le log prête parfois aux unités leur place d'avant. Le motif étant fixe, il est redessiné à partir des premiers tirs.
 - Placement LPDU des moniteurs (P3) et de la P6 : masqué quand le groupe se place autrement (écart médian de plus de 5,5 y), par exemple 18 pulls sur 42 pour les moniteurs.
 
@@ -73,6 +75,19 @@ Clavier : espace pour lire ou mettre en pause, flèches pour avancer de 0,25 s (
 - Blaster d'Omega : le log ne marque pas la fin d'un lien. Vérifié sur la P1 réelle : prendre les deux derniers porteurs ne donne la bonne paire que dans 88 % des cas. Le verdict part donc des joueurs touchés et ne désigne personne quand c'est ambigu.
 - Limites de FFLogs : pas de porteur de poing dans Delta, position des tours de Sigma déduite des joueurs touchés (une tour ratée n'est pas située, mais les joueurs hors des tours réussies sont nommés), moins de positions qu'un log ACT quand le boss est inciblable.
 - Tours de Sigma : la correspondance repère au sol → tour suit la macro LPDU. Elle sert à dire qui était attendu, jamais à décider d'une erreur.
+
+### P1 et P4
+
+| Mécanique | FFLogs, propres / ratés ou arrêtés | ACT, propres / ratés ou arrêtés | Écart médian au placement |
+|---|---|---|---|
+| Program Loop | 25 / 11 | 64 / 24 | 2 y |
+| Pantokrator | 9 / 20 | 35 / 32 | 1,5 à 3,7 y |
+| Wave Cannon | 23 / 8 | 0 / 4 | 0,5 à 0,9 y |
+
+- Program Loop : le numéro n prend la tour de la série n et le lien deux séries plus loin. Une tour ne compte qu'un joueur, un second occupant n'a rien. Le log ne dit pas à qui un lien est pris : entre deux explosions, le porteur dessiné est déduit (juste dans 98 % des explosions contrôlées), à l'explosion c'est celui que le coup désigne.
+- Pantokrator : partage un peu en avance sur le cône, missile en retard. La place du missile varie selon les groupes, elle n'est qu'indicative.
+- Wave Cannon : places mesurées depuis le sud, lasers à 116, 90, 67 et 45° de chaque côté, partages à 19°.
+- Atomic Ray et la fin de P1 ne sont pas analysés.
 
 ### P2 et P3
 

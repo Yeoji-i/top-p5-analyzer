@@ -8,6 +8,10 @@ TOP.WAYMARKS = { 0: { x: 100, y: 86 }, 1: { x: 114, y: 100 }, 2: { x: 100, y: 11
 TOP.C = { x: 100, y: 100, r: 20 };
 
 TOP.A = {
+  // P1
+  LOOP: '7B03', LOOP_BLAST: '7B0A', PANTO: '7B0B', PUDDLE1: '7B0C', FLAME1: '7B0D', FLAME: '7E70', MISSILE: '7B0E', LINE_P1: '7B0F', DIFFUSE_P1: '7B10', KYRIOS: '7B11',
+  // P4
+  WAVE4: '7B81', TARGET4: '5779', PROTEAN4: '7B7E', STACK4: '7B7F', ECHO4: '7B80', RING4_1: '7B4F', RING4_2: '7B50', RING4_3: '7B51', RING4_4: '7B52', BLUE_OK: '7B7C', BLUE_FAIL: '7B7D',
   DELTA: '7B88', SIGMA: '8014', OMEGA: '8015',
   SPAWN_FISTS: '7B8C', SPAWN_ARMS: '7F76',
   LASER: '7B21', FIST_OK: '7AFA', FIST_WIPE: '7AFB',
@@ -85,14 +89,17 @@ TOP.N = { FIST_A: 15709, FIST_B: 15710, EYE: 15716, ARM_L: 15718, ARM_R: 15719,
 
 // Repères de phase dans l'ordre du combat : nom, casts, et la mécanique analysée qu'ils ouvrent.
 TOP.PHASES = [
-  ['P1', ['7B03', '7B0B']],
+  ['P1 Program Loop', [], 'loop'],
+  ['P1 Pantokrator', [], 'panto'],
   ['P2', ['7B40']],
   ['P2 Party Synergy', [], 'synergy'],
   ['P2 Limitless Synergy', ['7B38']],
   ['P3', ['7B45']],
   ['P3 Hello, World', [], 'hello3'],
   ['P3 Moniteurs', [], 'monitors'],
-  ['P4', ['7B80', '7B81', '7B7B']],
+  ['P4', ['7B7A']],
+  ['P4 Wave Cannon', [], 'wave4'],
+  ['P4 Blue Screen', ['7B7B']],
   ['P5', ['7B85', '81AC']],
   ['P5 Delta', [], 'delta'],
   ['P5 Sigma', [], 'sigma'],
@@ -119,6 +126,9 @@ TOP.JOBS = {
 TOP.job = (n) => TOP.JOBS[n] || ['?', 'dps'];
 
 TOP.ABILITY_NAMES = {
+  '7B06': 'Storage Violation (tour ratée)', '7B0A': 'Blaster (lien)', '7B0C': 'Ballistic Impact', '7B0D': 'Flame Thrower', '7E70': 'Flame Thrower', '7B0E': 'Guided Missile Kyrios',
+  '7B0F': 'Condensed Wave Cannon Kyrios (partage)', '7B10': 'Diffuse Wave Cannon Kyrios (tankbuster)', '7B11': 'Wave Cannon Kyrios', '7BFD': 'auto-attaque', '7AE8': 'Atomic Ray (enrage)',
+  '7B7E': 'Wave Cannon (laser)', '7B7F': 'Wave Cannon (partage)', '7B80': 'Wave Cannon (écho)', '7B4F': 'Wave Repeater', '7B50': 'Wave Repeater', '7B51': 'Wave Repeater', '7B52': 'Wave Repeater', '7B7C': 'Blue Screen', '7B7D': 'Blue Screen (enrage)',
   '7B88': 'Run: ****mi* (Delta)', '7B21': 'Optical Laser', '7AFA': 'Explosion', '7AFB': 'Unmitigated Explosion',
   '7B63': 'Patch', '7EF9': 'Patch (tether non cassé)', '7B28': 'Beyond Defense', '7B29': 'Pile Pitch',
   '7B70': 'Hyper Pulse', '7B71': 'Hyper Pulse', '7B6D': 'Oversampled Wave Cannon',
@@ -143,6 +153,14 @@ TOP.ABILITY_NAMES = {
 // L'ordre est celui du combat. cast : action qui l'ouvre. Un cast qui revient ouvre la mécanique suivante de la liste.
 // steps : secondes après la résolution du cast, mesurées sur un kill réel.
 TOP.MECHS = {
+  loop: {
+    name: 'Program Loop', phase: 'P1', cast: TOP.A.LOOP, end: 44,
+    steps: [[0, 'Cast'], [0.8, 'Série 1'], [14.4, 'Série 2'], [23.4, 'Série 3'], [32.4, 'Série 4'], [41.4, 'Fin']],
+  },
+  panto: {
+    name: 'Pantokrator', phase: 'P1', cast: TOP.A.PANTO, end: 50,
+    steps: [[0, 'Numéros'], [2.1, 'Série 1'], [12.3, 'Série 2'], [18.3, 'Série 3'], [24.3, 'Série 4'], [30.3, 'Placement'], [38.9, 'Tankbusters'], [48, 'Fin']],
+  },
   synergy: {
     name: 'Party Synergy', phase: 'P2', cast: TOP.A.SYNERGY, end: 32,
     steps: [[0, 'Cast'], [3.1, 'Formes'], [9, 'Esquive'], [12, 'Placement'], [16.9, 'Fire et laser'], [18.5, 'Clones'],
@@ -156,6 +174,10 @@ TOP.MECHS = {
   monitors: {
     name: 'Moniteurs', phase: 'P3', cast: TOP.A.CRITICAL, end: 25,
     steps: [[0, 'Critical Error'], [3, 'Ligne'], [11.4, 'Moniteurs'], [21.6, 'Résolution']],
+  },
+  wave4: {
+    name: 'Wave Cannon', phase: 'P4', cast: TOP.A.WAVE4, end: 43,
+    steps: [[0, 'Lasers 1'], [0.8, 'Partages 1'], [5.8, 'Lasers 2'], [11, 'Partages 2'], [16, 'Lasers 3'], [21.2, 'Partages 3'], [26.1, 'Blue Screen']],
   },
   delta: {
     name: 'Delta', phase: 'P5', cast: TOP.A.DELTA, end: 58,

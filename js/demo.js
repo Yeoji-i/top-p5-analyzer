@@ -130,11 +130,14 @@
     });
     roster.forEach((r, i) => push(-20, '03', pid(i), r[0], jobHex(i), '64', '0000', '00', 'Demo', 0, 0, max, max, 10000, 10000, '', '', '100.00', '110.00', '0.00', '0.00'));
     npc['40000001'] = { name: 'Omega', x: 100, y: 100, h: 0 };
-    push(0, '20', '40000001', 'Omega', '7B03', 'Program Loop', '40000001', 'Omega', '3.700', '100.00', '100.00', '0.00', '0.00');
-    [[70, '7B40', 'Firewall'], [200, '7B45', 'unknown_7b45'], [390, '7B81', 'Wave Cannon'], [500, '7B85', 'unknown_7b85']].filter(([t]) => t < until).forEach(([t, ab, nme]) => push(t, '20', '40000001', 'Omega', ab, nme, '40000001', 'Omega', '4.700', '100.00', '100.00', '0.00', '0.00'));
+    // Le pull s'ouvre sur l'attaque d'un joueur, comme un vrai : seuls les scénarios de P1 jouent Program Loop.
+    push(-1, '03', '40000001', 'Omega', '00', '64', '0000', '00', '', 7695, 15708, 44, 44, 0, 10000, '', '', '100.00', '100.00', '0.00', '0.00');
+    push(0, '21', pid(0), roster[0][0], '09', 'Fast Blade', '40000001', 'Omega');
+    [[70, '7B40', 'Firewall'], [200, '7B45', 'unknown_7b45'], [430, '7B7B', 'Blue Screen'], [500, '7B85', 'unknown_7b85']].filter(([t]) => t < until).forEach(([t, ab, nme]) => push(t, '20', '40000001', 'Omega', ab, nme, '40000001', 'Omega', '4.700', '100.00', '100.00', '0.00', '0.00'));
 
-    addNpc(200, '40000010', 'Omega-M', 7633, 15720, { x: 100, y: 100 }, 0);
-    for (let i = 0; i < 6; i++) addNpc(200, `4000002${i}`, 'Omega-M', 7695, 9020, { x: 100, y: 100 }, 0);
+    const born = Math.min(200, until - 12);
+    addNpc(born, '40000010', 'Omega-M', 7633, 15720, { x: 100, y: 100 }, 0);
+    for (let i = 0; i < 6; i++) addNpc(born, `4000002${i}`, 'Omega-M', 7695, 9020, { x: 100, y: 100 }, 0);
     return { roster, pid, npc, addNpc, cast, ability, gain, lose, tether, live, heal, hello, track, stage, move, icon, raw, signs, text };
   };
 
@@ -520,10 +523,10 @@
     return 62;
   };
 
-  // Les autres phases, dans demo2.js : préfixe du scénario -> fonction
+  // Les autres phases, dans demo2.js et demo3.js : préfixe du scénario -> fonction
   TOP.demoKit = { D, dirv, dst, inRect, path, walk };
   TOP.DEMOS = {};
-  const START = { synergy: 100, hello3: 250, monitors: 360 };
+  const START = { synergy: 100, hello3: 250, monitors: 360, loop: 10, panto: 60, wave4: 390 };
 
   TOP.demoLog = (kind = 'propre', { eyeDeg, base = Date.UTC(2026, 0, 1, 20, 0, 0), ...o } = {}) => {
     const name = kind.split('-')[0], other = TOP.DEMOS[name];

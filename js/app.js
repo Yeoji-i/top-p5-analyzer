@@ -126,7 +126,7 @@
       return done(asked).includes(ref.mech) ? open(asked, ref.mech, ref.t) : open(asked);
     }
     refreshList(true);
-    if (asked) showEmpty(`Le pull ${asked.n} n’atteint pas Party Synergy`, `Il s’arrête en ${TOP.PHASES[asked.rank][0]}. Choisis un autre pull dans la liste.`);
+    if (asked) showEmpty(`Le pull ${asked.n} s’arrête trop tôt`, `Il s’arrête en ${TOP.PHASES[asked.rank][0]}, sans mécanique terminée. Choisis un autre pull dans la liste.`);
     else if (ref.fight && pulls.length) $('#source').textContent += ` Le pull ${ref.fight} du lien n’est pas un pull de TOP.`;
   }
   app.showReport = showReport;
@@ -160,8 +160,8 @@
   // Filtre de la liste : « any » pour toute mécanique analysée, le nom d'une mécanique, ou vide pour tous les pulls
   const wanted = () => { const k = $('#reach').value; return M[k] && seen(k) ? k : null; };
   function shown() {
-    const all = app.parser?.pulls || [], min = (+$('#minLen').value || 0) * 60000, want = wanted(), any = $('#reach').value !== '' && all.some(ready);
-    return all.filter((p) => (want ? p.trios[want] : !any || trios(p).length) && (p.end ?? p.last) - p.start >= min);
+    const all = app.parser?.pulls || [], min = (+$('#minLen').value || 0) * 60000, want = wanted(), far = (p) => trios(p).some((k) => M[k].phase !== 'P1'), any = $('#reach').value !== '' && all.some(far);
+    return all.filter((p) => (want ? p.trios[want] : !any || far(p)) && (p.end ?? p.last) - p.start >= min);
   }
   const target = (p) => { const k = wanted(); return k && p.trios[k]?.done ? k : done(p).at(-1); };
   function refreshList(pick) {
@@ -169,7 +169,7 @@
     const best = all.reduce((m, p) => Math.max(m, p.rank), 0);
     $('#recap').hidden = !all.length; $('#recap').setAttribute('aria-pressed', app.view === 'recap');
     $('#source').textContent = !app.parser ? '' : !all.length ? `${app.name} : aucun pull de TOP.`
-      : `${app.name} : ${all.length} pull${all.length > 1 ? 's' : ''}, ${PHASE.map((f) => `${all.filter((p) => Object.keys(M).some((k) => M[k].phase === f && p.trios[k])).length} avec ${f}`).join(', ')}, progression max. ${TOP.PHASES[best][0]}.`;
+      : `${app.name} : ${all.length} pull${all.length > 1 ? 's' : ''}, ${PHASE.map((f) => [all.filter((p) => Object.keys(M).some((k) => M[k].phase === f && p.trios[k])).length, f]).filter(([n]) => n).map(([n, f]) => `${n} avec ${f}`).join(', ') || 'aucune mécanique analysée'}, progression max. ${TOP.PHASES[best][0]}.`;
     $('#pulls').replaceChildren(...list.map((p) => {
       const ok = ready(p);
       const key = target(p), live = ok ? key : trios(p).at(-1);
@@ -436,7 +436,7 @@
     if (e.key === 'ArrowRight') { stop(); seek(replay.t + (e.shiftKey ? 2 : 0.25)); }
   });
 
-  showEmpty('Où est-ce que le pull a cassé ?', 'Ouvre un log réseau ACT (dossier %APPDATA%\\Advanced Combat Tracker\\FFXIVLogs) ou dépose-le ici. L’outil trouve tes pulls de TOP, vérifie chaque étape de Party Synergy (P2), de Hello, World et des moniteurs (P3), de Delta, Sigma et Omega (P5) et de toute la P6, puis rejoue la mécanique vue de dessus. Le fichier n’est envoyé nulle part. Tu peux aussi importer un rapport FFLogs. Pour essayer sans log, choisis un pull simulé en haut.');
+  showEmpty('Où est-ce que le pull a cassé ?', 'Ouvre un log réseau ACT (dossier %APPDATA%\\Advanced Combat Tracker\\FFXIVLogs) ou dépose-le ici. L’outil trouve tes pulls de TOP, vérifie chaque étape de Program Loop et Pantokrator (P1), Party Synergy (P2), Hello, World et des moniteurs (P3), Wave Cannon (P4), Delta, Sigma et Omega (P5) et de toute la P6, puis rejoue la mécanique vue de dessus. Le fichier n’est envoyé nulle part. Tu peux aussi importer un rapport FFLogs. Pour essayer sans log, choisis un pull simulé en haut.');
   fromAddress();
   // Ajouts personnels, hors du dépôt (dossier local/ ignoré par git) : seulement quand la page est ouverte depuis le PC.
   if (location.protocol === 'file:' || location.hostname === '127.0.0.1') document.head.append(el('script', { src: 'local/perso.js' }));

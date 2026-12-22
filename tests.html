@@ -1,6 +1,6 @@
 <!doctype html><html lang="fr"><meta charset="utf-8"><title>Tests TOP</title>
 <body style="font:15px monospace;background:#10151b;color:#e6ebef"><pre id="o"></pre>
-<script src="js/data.js?v=8"></script><script src="js/parser.js?v=8"></script><script src="js/core.js?v=8"></script><script src="js/waymarks.js?v=8"></script><script src="js/recap.js?v=8"></script><script src="js/synergy.js?v=8"></script><script src="js/hello3.js?v=8"></script><script src="js/monitors.js?v=8"></script><script src="js/delta.js?v=8"></script><script src="js/sigma.js?v=8"></script><script src="js/omega.js?v=8"></script><script src="js/p6.js?v=8"></script><script src="js/fflogs.js?v=8"></script><script src="js/demo.js?v=8"></script><script src="js/demo2.js?v=8"></script>
+<script src="js/data.js?v=9"></script><script src="js/parser.js?v=9"></script><script src="js/core.js?v=9"></script><script src="js/waymarks.js?v=9"></script><script src="js/recap.js?v=9"></script><script src="js/p1.js?v=9"></script><script src="js/synergy.js?v=9"></script><script src="js/hello3.js?v=9"></script><script src="js/monitors.js?v=9"></script><script src="js/p4.js?v=9"></script><script src="js/delta.js?v=9"></script><script src="js/sigma.js?v=9"></script><script src="js/omega.js?v=9"></script><script src="js/p6.js?v=9"></script><script src="js/fflogs.js?v=9"></script><script src="js/demo.js?v=9"></script><script src="js/demo2.js?v=9"></script><script src="js/demo3.js?v=9"></script>
 <script>
 const out = []; let ko = 0;
 const ok = (n, c) => { if (!c) ko++; out.push(`${c ? 'ok  ' : 'KO  '} ${n}`); };
@@ -109,6 +109,30 @@ for (const o of [{}, { west: true }]) {
   fails('p6 charge', run('cannon1-charge', {})[1], 'charge', ['SAM'], /tank/);
   fails('p6 spread', run('meteor-spread', {})[1], 'Spreads 1', ['SAM', 'WHM'], /plus de 5/);
   fails('p6 limit break', run('magic-lb', {})[1], 'Magic Number 2', ['WAR'], /Aucun limit break/);
+}
+for (const o of [{}, { sides: [[1, 2], [0, 3], [1, 3], [0, 2]] }]) {
+  const n = `loop ${JSON.stringify(o)}`, [p, r] = run('loop-propre', o);
+  ok(`${n} : seule Program Loop est ouverte`, Object.keys(p.pulls[0].trios).join() === 'loop');
+  clean(n, r, 9, []);
+  ok(`${n} : tours et liens attendus à moins de 2 y`, [14.2, 23.2, 32.2, 41.2].every((t) => { const l = r.ids.map((i) => [TOP.MECHS.loop.expected(r, i, t), r.at(i, t)]).filter(([e]) => e); return l.length === 4 && l.every(([e, q]) => TOP.geo.dist(e, q) < 2); }));
+  ok(`${n} : une tour et un lien par joueur`, r.ids.every((i) => r.P[i].tower.length === 1 && r.P[i].tether.length === 1 && r.P[i].tower[0] === r.P[i].num) && r.rounds.every((R) => R.towers.length === 2));
+  ok(`${n} : porteurs de liens suivis`, r.rounds.every((R) => r.holders(R.t - 0.2).map((i) => r.P[i].num).join() === `${[3, 4, 1, 2][R.k]},${[3, 4, 1, 2][R.k]}`));
+  fails(`${n} lien`, run('loop-lien', o)[1], 'Liens 2', ['PLD'], /moins de 15 y/);
+  fails(`${n} tour`, run('loop-tour', o)[1], 'Tours 4', ['DNC'], /restée vide/);
+}
+for (const o of [{}, { start: -70, turn: -1 }]) {
+  const n = `panto ${JSON.stringify(o)}`, [p, r] = run('panto-propre', o);
+  clean(n, r, 10, [12.1, 18.1, 24.1, 30.1]);
+  ok(`${n} : trois partages et un missile chacun`, r.ids.every((i) => r.P[i].shared === 3) && r.rounds.every((R) => R.missiles.length === 2 && R.lines.length === 2) && r.flames.length === 28);
+  fails(`${n} partage`, run('panto-partage', o)[1], 'Série 1', ['SAM'], /il en faut 3/);
+  fails(`${n} flammes`, run('panto-flammes', o)[1], 'Lance-flammes', ['DRG']);
+}
+{
+  const [p, r] = run('wave4-propre', {});
+  clean('wave4', r, 13, [0.6, 5.5, 10.8, 15.7, 21, 25.8]);
+  ok('wave4 : huit lasers, quatre joueurs par partage', r.sets.every((Q) => Object.keys(Q.aims).length === 8 && Q.targets.length === 2 && Q.shares.every((q) => q.hit.length === 4)));
+  fails('wave4 écho', run('wave4-echo', {})[1], 'Échos 1', ['SGE'], /ligne/);
+  fails('wave4 partage', run('wave4-partage', {})[1], 'Partages 2', [], /5 joueurs d’un côté, 3 de l’autre/);
 }
 // --- FFLogs : un log simulé est traduit en événements FFLogs, avec les manques constatés sur un vrai rapport :
 // pas d'apparition d'acteurs, pas de position au début des casts, tours tirées depuis le centre, tethers cassés sans perte de statut,
