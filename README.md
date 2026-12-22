@@ -17,6 +17,14 @@ Ouvrir `index.html` dans Chrome ou Edge, puis « Ouvrir un log ACT » (`%APPDATA
 
 « Placement LPDU » dessine en pointillés où chacun devrait être. « Marqueurs » affiche les marqueurs en jeu portés par les joueurs (Attack, Bind, Ignore, formes). Ils viennent du log ACT : FFLogs ne les enregistre pas, et un marqueur qu'un plugin n'affiche que localement n'est dans aucun log.
 
+« Bilan de la soirée » résume tous les pulls du log : phase d'arrêt, réussite de chaque mécanique, erreurs les plus fréquentes. Il compte des pulls, jamais des joueurs. Avec FFLogs, chaque mécanique doit d'abord être téléchargée (« Charger la soirée », trois demandes à la fois, arrêtable) ; seul le résumé reste en mémoire.
+
+« Suivi en direct » marche aussi avec un rapport FFLogs en cours d'envoi : il est relu toutes les 45 s tant que la page est visible, et seuls les pulls nouveaux ou en cours sont redemandés.
+
+« Copier le lien » donne l'adresse du pull, de la mécanique et de l'instant affichés (`#report=…&fight=…&mech=…&t=…`), pour un rapport FFLogs. Chaque lecteur utilise sa propre clé.
+
+« Mes marqueurs au sol… » remplace la disposition par défaut des pulls FFLogs : coller l'export JSON du plugin Waymark Preset, ou prendre les marqueurs d'un pull ACT affiché. Elle reste dans le navigateur.
+
 Clavier : espace pour lire ou mettre en pause, flèches pour avancer de 0,25 s (2 s avec Maj).
 
 ## Fichiers
@@ -26,6 +34,7 @@ Clavier : espace pour lire ou mettre en pause, flèches pour avancer de 0,25 s (
 - `js/core.js` : commun aux mécaniques (lecture des lignes, joueurs, zones, malus de Glitch, Hello, World de P5, verdict).
 - `js/synergy.js` (P2), `js/hello3.js` et `js/monitors.js` (P3), `js/delta.js`, `js/sigma.js`, `js/omega.js` (P5), `js/p6.js` : assignations, vérifications, placement de la strat LPDU, dessin et colonnes du tableau. Une nouvelle mécanique = une entrée dans `TOP.MECHS` et un fichier de ce type.
 - `js/fflogs.js` : client de l'API v2 de FFLogs, et conversion des événements en lignes ACT pour que l'analyse soit la même.
+- `js/recap.js` : calcul du bilan. `js/waymarks.js` : marqueurs au sol de l'utilisateur.
 - `js/replay.js` : dessin. `js/app.js` : interface.
 - `js/demo.js` (P5) et `js/demo2.js` (P2, P3, P6) : pulls simulés, produits au format ACT. `tests.html` : à ouvrir pour lancer les tests.
 

@@ -148,24 +148,26 @@
         if (!key) continue;
         const at = e.type === 'cast' ? e.timestamp - 4900 : e.timestamp, lim = at + TOP.MECHS[key].window;
         // Une mécanique s'arrête au plus tard quand la suivante commence.
-        for (const k in trios) if (trios[k].to > at) Object.assign(trios[k], { to: at, until: wall(at) });
+        for (const k in trios) if (trios[k].to > at) Object.assign(trios[k], { to: at, until: wall(at), done: true });
         const stop = lim < f.endTime ? lim : null;
-        trios[key] = { at, to: stop ?? f.endTime, cast: wall(at), until: stop && wall(stop), done: true, raw: null, marks: {}, npcs: {}, dynamis: {} };
+        trios[key] = { at, to: stop ?? f.endTime, cast: wall(at), until: stop && wall(stop), done: stop !== null || !f.inProgress, raw: null, marks: {}, npcs: {}, dynamis: {} };
       }
       const last = Object.keys(TOP.MECHS).filter((k) => trios[k]).at(-1), phase = f.lastPhase || 1;
       const rank = Math.max(last ? TOP.RANK[last] : 0, TOP.PHASES.findIndex(([n]) => n.startsWith(`P${phase}`)));
-      return { n: f.id, order: i, start: wall(f.startTime), end: wall(f.endTime), last: wall(f.endTime), result: f.kill ? 'kill' : 'wipe', rank, players, deaths: [], dynamis: {}, trios,
+      return { n: f.id, order: i, start: wall(f.startTime), end: f.inProgress ? null : wall(f.endTime), last: wall(f.endTime), result: f.inProgress ? 'cours' : f.kill ? 'kill' : 'wipe', rank, players, deaths: [], dynamis: {}, trios,
         remote: { code: report.code, fight: f.id, ctx: { start: report.startTime, actors, players: ids } } };
     });
   };
 
   // --- Client ---
   const parseUrl = (s) => {
-    const m = /(?:reports\/)?((?:a:)?[A-Za-z0-9]{16})(?![A-Za-z0-9])/.exec(s.trim());
+    const m = /[#&]report=((?:a:)?[A-Za-z0-9]{16})(?![A-Za-z0-9])/.exec(s) || /(?:reports\/)?((?:a:)?[A-Za-z0-9]{16})(?![A-Za-z0-9])/.exec(s.trim());
     if (!m) return null;
-    const f = /[?#&]fight=(\d+|last)/.exec(s);
-    return { code: m[1], fight: !f ? null : f[1] === 'last' ? 'last' : +f[1] };
+    const f = /[?#&]fight=(\d+|last)/.exec(s), k = /[?#&]mech=(\w+)/.exec(s)?.[1], t = /[?#&]t=(-?\d+(?:\.\d+)?)/.exec(s)?.[1];
+    return { code: m[1], fight: !f ? null : f[1] === 'last' ? 'last' : +f[1], ...(k && { mech: k }), ...(k && t && { t: +t }) };
   };
+  // Lien vers un moment précis, relu par parseUrl. Tout est après le # : rien n'est envoyé au serveur de la page.
+  const linkTo = (page, pull, mech, t) => `${page.split('#')[0]}#report=${pull.remote.code}&fight=${pull.n}&mech=${mech}&t=${t.toFixed(1)}`;
 
   let token = null;
   const saved = () => {
@@ -232,16 +234,32 @@
   const open = async (url) => {
     const ref = parseUrl(url);
     if (!ref) throw new Error('Ce lien n’est pas un rapport FFLogs. Il ressemble à https://www.fflogs.com/reports/…');
+    return read(ref, null);
+  };
+  // old : résultat précédent, pour le suivi en direct. Rend null si le rapport n'a pas bougé, et ne redemande que ce qui est nouveau.
+  const read = async (ref, old) => {
     const report = await ask(`query($code:String!){reportData{report(code:$code){code title startTime
-      fights{id encounterID name kill startTime endTime lastPhase friendlyPlayers gameZone{id}}
+      fights{id encounterID name kill inProgress startTime endTime lastPhase friendlyPlayers gameZone{id}}
       masterData{actors{id name type subType gameID}}}}}`, { code: ref.code });
     if (!report) throw new Error('Ce rapport n’existe pas sur FFLogs.');
     report.code ??= ref.code;
     report.fights = (report.fights || []).filter((f) => f.encounterID && f.gameZone?.id === parseInt(TOP.ZONE, 16));
-    if (!report.fights.length) return { title: report.title, pulls: [], ref };
-    const casts = await events(ref.code, report.fights.map((f) => f.id), report.fights[0].startTime, report.fights.at(-1).endTime,
+    const sign = (f) => `${f.id}|${f.endTime}|${!!f.inProgress}`, known = new Set(old?.signs), signs = report.fights.map(sign);
+    const fresh = report.fights.filter((f) => !known.has(sign(f)));
+    if (old && !fresh.length) return null;
+    const base = { title: report.title, ref, signs };
+    if (!fresh.length) return { ...base, casts: [], pulls: [] };
+    const ids = new Set(fresh.map((f) => f.id)), got = await events(ref.code, [...ids], fresh[0].startTime, fresh.at(-1).endTime,
       { type: 'Casts', filter: `ability.id in (${TRIO_IDS.join(',')})`, sides: ['Enemies'], light: true });
-    return { title: report.title, pulls: pullsOf(report, casts), ref };
+    const since = fresh[0].startTime, casts = [...(old?.casts || []).filter((e) => e.timestamp < since), ...got];
+    const pulls = pullsOf(report, casts).map((p) => {
+      const was = old?.pulls.find((q) => q.n === p.n);
+      if (was && !ids.has(p.n)) return was;
+      // Pull qui continue : ce qui est déjà chargé et terminé reste valable.
+      for (const k in p.trios) { const a = was?.trios[k], b = p.trios[k]; if ((a?.raw || a?.loading) && a.done && a.at === b.at && a.to === b.to) p.trios[k] = a; }
+      return p;
+    });
+    return { ...base, casts, pulls };
   };
 
   // Charge une mécanique d'un pull, à sa première ouverture. tick(n) : n événements de plus reçus.
@@ -259,5 +277,5 @@
   // Un second clic pendant le chargement attend le premier au lieu de tout redemander.
   const load = (pull, key, tick) => (pull.trios[key].raw ? Promise.resolve() : pull.trios[key].loading ??= fetchOne(pull, key, tick).finally(() => { delete pull.trios[key].loading; }));
 
-  TOP.fflogs = { parseUrl, login, forget, ready: () => !!saved(), open, load, convert, pullsOf, fill, wait: 30000 };
+  TOP.fflogs = { parseUrl, login, forget, ready: () => !!saved(), open, refresh: (old) => read(old.ref, old), linkTo, load, convert, pullsOf, fill, wait: 30000 };
 })();

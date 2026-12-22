@@ -199,9 +199,6 @@
   const fmt = (t) => `${t < 0 ? '-' : '+'}${Math.abs(t).toFixed(1)} s`;
   TOP.fmt = fmt;
 
-  // Marqueurs de terrain du log, sinon la disposition par défaut pour un pull FFLogs.
-  TOP.waymarks = (r, remote) => (Object.keys(r.marks || {}).length ? r.marks : remote ? TOP.WAYMARKS : {});
-
   // Contexte d'analyse d'une mécanique. key : 'delta', 'sigma'…
   TOP.context = (pull, key) => {
     const cap = pull.trios[key];
@@ -381,10 +378,10 @@
       const fail = checks.find((c) => c.status === 'fail'), warn = checks.find((c) => c.status === 'warn');
       const done = reached(tDone), first = deaths.find((x) => x.t > 0 && !planned(x));
       let verdict;
-      if (d.end < 3) verdict = { status: 'warn', title: `Pull arrêté au début de ${name}`, t: Math.min(0, d.end), detail: 'Le pull s’arrête avant la première étape : rien à vérifier ici.' };
-      else if (fail) verdict = { status: 'fail', title: `Première erreur : ${fail.title}`, t: fail.t, detail: fail.detail + (first && first.t < fail.t - 2.5 ? ` Avant cela, {${first.id}} est mort à ${fmt(first.t)} (${first.by}).` : '') };
-      else if (first) verdict = { status: 'fail', title: 'Une mort, sans erreur de mécanique détectée', t: first.t, detail: first.by === NO_CAUSE ? `{${first.id}} meurt sans dégât reçu juste avant : contact avec le mur, ou arrêt volontaire.` : `{${first.id}} meurt sur ${first.by} : regarder les PV et la mitigation.` };
-      else if (!done) verdict = { status: 'warn', title: `Pull arrêté pendant ${name}`, t: d.end, detail: 'Aucune erreur relevée avant l’arrêt.' };
+      if (d.end < 3) verdict = { status: 'warn', stopped: true, title: `Pull arrêté au début de ${name}`, t: Math.min(0, d.end), detail: 'Le pull s’arrête avant la première étape : rien à vérifier ici.' };
+      else if (fail) verdict = { status: 'fail', error: fail.title, players: fail.players, title: `Première erreur : ${fail.title}`, t: fail.t, detail: fail.detail + (first && first.t < fail.t - 2.5 ? ` Avant cela, {${first.id}} est mort à ${fmt(first.t)} (${first.by}).` : '') };
+      else if (first) verdict = { status: 'fail', error: 'Mort hors mécanique', players: [first.id], title: 'Une mort, sans erreur de mécanique détectée', t: first.t, detail: first.by === NO_CAUSE ? `{${first.id}} meurt sans dégât reçu juste avant : contact avec le mur, ou arrêt volontaire.` : `{${first.id}} meurt sur ${first.by} : regarder les PV et la mitigation.` };
+      else if (!done) verdict = { status: 'warn', stopped: true, title: `Pull arrêté pendant ${name}`, t: d.end, detail: 'Aucune erreur relevée avant l’arrêt.' };
       else if (warn) verdict = { status: 'warn', title: `${name} passé, à surveiller : ${warn.title}`, t: warn.t, detail: warn.detail };
       else verdict = { status: 'ok', title: `${name} propre${/s$/.test(name) ? 's' : ''}`, t: tDone, detail: 'Toutes les étapes sont validées.' };
       return { checks, deaths, verdict, done };

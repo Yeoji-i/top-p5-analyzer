@@ -1,6 +1,6 @@
 <!doctype html><html lang="fr"><meta charset="utf-8"><title>Tests TOP</title>
 <body style="font:15px monospace;background:#10151b;color:#e6ebef"><pre id="o"></pre>
-<script src="js/data.js?v=6"></script><script src="js/parser.js?v=6"></script><script src="js/core.js?v=6"></script><script src="js/synergy.js?v=6"></script><script src="js/hello3.js?v=6"></script><script src="js/monitors.js?v=6"></script><script src="js/delta.js?v=6"></script><script src="js/sigma.js?v=6"></script><script src="js/omega.js?v=6"></script><script src="js/p6.js?v=6"></script><script src="js/fflogs.js?v=6"></script><script src="js/demo.js?v=6"></script><script src="js/demo2.js?v=6"></script>
+<script src="js/data.js?v=8"></script><script src="js/parser.js?v=8"></script><script src="js/core.js?v=8"></script><script src="js/waymarks.js?v=8"></script><script src="js/recap.js?v=8"></script><script src="js/synergy.js?v=8"></script><script src="js/hello3.js?v=8"></script><script src="js/monitors.js?v=8"></script><script src="js/delta.js?v=8"></script><script src="js/sigma.js?v=8"></script><script src="js/omega.js?v=8"></script><script src="js/p6.js?v=8"></script><script src="js/fflogs.js?v=8"></script><script src="js/demo.js?v=8"></script><script src="js/demo2.js?v=8"></script>
 <script>
 const out = []; let ko = 0;
 const ok = (n, c) => { if (!c) ko++; out.push(`${c ? 'ok  ' : 'KO  '} ${n}`); };
@@ -230,6 +230,50 @@ for (const k of Object.keys(TOP.SCENARIOS)) {
   let got = 0;
   await Promise.all([F.load(pull, key, (n) => { got += n; }), F.load(pull, key)]);
   ok('client fflogs : pull chargé page par page, une seule fois malgré deux clics', asked.length > 3 && asked.length === new Set(asked).size && got === want && TOP.MECHS[key].analyze(pull).verdict.status === 'ok');
+  // Suivi en direct : le rapport grandit, seul le nouveau est redemandé et ce qui est chargé reste.
+  {
+    const base = sim.report.fights[0], one = { ...base, id: 1 }, gap = base.endTime + 60000, len = base.endTime - base.startTime;
+    const cut = pull.trios.sigma.at + 20000, two = { ...base, id: 2, startTime: base.startTime + gap, endTime: cut + gap, inProgress: true };
+    const evs = [...sim.events, ...sim.events.map((e) => ({ ...e, timestamp: e.timestamp + gap }))];
+    let fights = [one, two]; const seen = [];
+    window.fetch = async (url, { body }) => {
+      const { query, variables: v } = JSON.parse(body);
+      if (!/events\(/.test(query)) return reply({ data: { reportData: { report: { ...sim.report, fights: fights.map((f) => ({ ...f })) } } } });
+      seen.push(v);
+      const l = evs.filter((e) => e.timestamp >= v.a && e.timestamp <= v.b && e.timestamp <= fights.at(-1).endTime && (!v.f || (/ in /.test(v.f) ? /cast$/.test(e.type) && casts.includes(e.abilityGameID) : e.abilityGameID === 1003444)));
+      return reply({ data: { reportData: { report: { events: { data: l, nextPageTimestamp: null } } } } });
+    };
+    const a = await F.open('aBcDeFgHiJkLmNoP'), p2 = a.pulls[1];
+    ok('suivi : pull en cours reconnu, dernière mécanique pas encore ouvrable', a.pulls.length === 2 && p2.end === null && p2.trios.delta.done && !p2.trios.sigma.done && a.pulls[0].end !== null);
+    await F.load(p2, 'delta');
+    ok('suivi : rien à faire quand le rapport n’a pas bougé', await F.refresh(a) === null);
+    seen.length = 0;
+    fights = [one, { ...two, endTime: base.endTime + gap, inProgress: false }];
+    const b = await F.refresh(a), q2 = b.pulls[1];
+    ok('suivi : seul le pull qui a grandi est redemandé', seen.every((v) => v.a >= two.startTime) && b.pulls[0] === a.pulls[0]);
+    ok('suivi : mécanique déjà chargée gardée, les suivantes ouvrables', q2 !== p2 && q2.trios.delta.raw && q2.trios.sigma.done && q2.trios.omega.done && q2.end !== null);
+    await F.load(q2, 'sigma');
+    ok('suivi : la nouvelle mécanique s’analyse', TOP.MECHS.sigma.analyze(q2).verdict.status === 'ok');
+    const link = F.linkTo('https://exemple.fr/page/#vieux', q2, 'sigma', 21.44), ref = F.parseUrl(link);
+    ok('lien : aller et retour', link === `https://exemple.fr/page/#report=${q2.remote.code}&fight=2&mech=sigma&t=21.4` && ref?.code === q2.remote.code && ref.fight === 2 && ref.mech === 'sigma' && ref.t === 21.4);
+    ok('lien : instant avant le début', F.parseUrl('#report=aBcDeFgHiJkLmNoP&fight=2&mech=sigma&t=-1.5').t === -1.5);
+    ok('lien : les liens FFLogs marchent toujours', JSON.stringify(F.parseUrl('https://www.fflogs.com/reports/aBcDeFgHiJkLmNoP?fight=41&type=damage-done')) === '{"code":"aBcDeFgHiJkLmNoP","fight":41}');
+  }
+  {
+    // Bilan : un pull propre, deux erreurs identiques, un pull coupé.
+    const mk = (k) => { const p = new TOP.LogParser(); TOP.demoLog(k).split('\n').forEach((l) => l && p.feed(l)); return p.pulls[0]; };
+    const l = ['propre', 'hello', 'hello', 'poings'].map(mk), r = TOP.recap(l, (p, k) => TOP.summary(TOP.MECHS[k].analyze(p))), d = r.mechs.find((m) => m.key === 'delta');
+    ok('bilan : réussites et erreurs comptées', r.n === 4 && !r.missing.length && d.judged === 4 && d.passed === 1 && d.errors.length === 2 && d.errors[0].runs.length === 2 && /Hello/.test(d.errors[0].title));
+    ok('bilan : aucun joueur ni job dans le résumé ou le bilan', !/1000000\d|players|"job"|"who"/.test(JSON.stringify([TOP.summary(TOP.MECHS.delta.analyze(l[1])), Object.keys(r), r.mechs.map((m) => m.runs.map(({ pull, ...x }) => x))])));
+    ok('bilan : ce qui n’est pas chargé est signalé, pas compté', TOP.recap(l, () => null).missing.length === 4 && !TOP.recap(l, () => null).mechs.length);
+    const W = TOP.marks, m = W.parse('{"Name":"x","MapID":1,"A":{"X":100,"Y":0,"Z":86,"ID":0,"Active":true},"B":{"X":0,"Y":0,"Z":0,"ID":1,"Active":false},"Four":{"X":90,"Y":0,"Z":110,"ID":7,"Active":true}}');
+    ok('marqueurs au sol : disposition lue, inactifs ignorés', JSON.stringify(m) === '{"0":{"x":100,"y":86},"7":{"x":90,"y":110}}' && JSON.stringify(W.parse(W.format(m))) === JSON.stringify(m));
+    const bad = (s) => { try { W.parse(s); return false; } catch (e) { return /disposition|marqueur/.test(e.message); } };
+    ok('marqueurs au sol : texte invalide refusé avec un message', ['', 'abc', '{}', 'null', '[]', '{"A":{"X":"1","Z":2,"Active":true}}', '{"A":{"X":900,"Z":2,"Active":true}}'].every(bad));
+    const was = W.mine(); W.save(m);
+    ok('marqueurs au sol : ceux du log d’abord, les miens pour FFLogs', TOP.waymarks({ marks: {} }, true) === m && TOP.waymarks({ marks: { 1: 1 } }, true)[1] === 1 && !Object.keys(TOP.waymarks({ marks: {} }, false)).length);
+    W.save(was);
+  }
   window.fetch = (u, { signal }) => new Promise((_, no) => signal.addEventListener('abort', () => no(new Error('abort'))));
   F.wait = 30; pull.trios[key].raw = null;
   const e1 = await F.load(pull, key).catch((e) => e.message);

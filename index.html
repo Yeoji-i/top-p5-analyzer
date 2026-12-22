@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TOP Analyzer</title>
 <meta name="robots" content="noindex">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
 <header>
@@ -14,7 +14,7 @@
     <button id="open" class="primary">Ouvrir un log ACT</button>
     <button id="fflogs">Importer de FFLogs</button>
     <input id="file" type="file" accept=".log,.txt" hidden>
-    <button id="refresh" hidden>Relire le log</button>
+    <button id="refresh" hidden>Actualiser</button>
     <label id="liveWrap" hidden><input type="checkbox" id="live"> Suivi en direct</label>
     <select id="demo" aria-label="Charger un pull simulé"></select>
   </div>
@@ -36,6 +36,17 @@
     <div class="row"><button type="button" id="fflForget">Oublier la clé</button><span></span><button type="button" id="fflCancel">Annuler</button><button class="primary" id="fflGo">Importer</button></div>
   </form>
 </dialog>
+<dialog id="way" aria-labelledby="wayTitle">
+  <form id="wayForm">
+    <h2 id="wayTitle">Mes marqueurs au sol</h2>
+    <p id="wayNow"></p>
+    <p>Colle ici ta disposition exportée par le plugin Waymark Preset. Elle remplace celle par défaut sur les pulls FFLogs et reste sur cet appareil. Un log ACT montre toujours les marqueurs du pull.</p>
+    <textarea id="wayText" rows="5" spellcheck="false" aria-label="Disposition exportée" placeholder='{"Name":"TOP","A":{"X":100,"Y":0,"Z":86,"Active":true},…}'></textarea>
+    <p id="wayErr" class="err" role="alert" hidden></p>
+    <button type="button" id="wayTake">Prendre les marqueurs du pull affiché</button>
+    <div class="row"><button type="button" id="wayReset">Revenir à celle par défaut</button><span></span><button type="button" id="wayCancel">Annuler</button><button class="primary">Enregistrer</button></div>
+  </form>
+</dialog>
 <div id="progress" hidden><i></i></div>
 <div id="layout">
   <aside>
@@ -43,25 +54,28 @@
       <label>Afficher <select id="reach"></select></label>
       <label>Durée min. <input type="number" id="minLen" min="0" max="20" step="0.5" value="0"> min</label>
     </div>
+    <button id="recap" hidden>Bilan de la soirée</button>
     <p id="source"></p>
     <ol id="pulls"></ol>
   </aside>
   <main id="main"></main>
 </div>
-<script src="js/data.js?v=6"></script>
-<script src="js/parser.js?v=6"></script>
-<script src="js/core.js?v=6"></script>
-<script src="js/synergy.js?v=6"></script>
-<script src="js/hello3.js?v=6"></script>
-<script src="js/monitors.js?v=6"></script>
-<script src="js/delta.js?v=6"></script>
-<script src="js/sigma.js?v=6"></script>
-<script src="js/omega.js?v=6"></script>
-<script src="js/p6.js?v=6"></script>
-<script src="js/fflogs.js?v=6"></script>
-<script src="js/demo.js?v=6"></script>
-<script src="js/demo2.js?v=6"></script>
-<script src="js/replay.js?v=6"></script>
-<script src="js/app.js?v=6"></script>
+<script src="js/data.js?v=8"></script>
+<script src="js/parser.js?v=8"></script>
+<script src="js/core.js?v=8"></script>
+<script src="js/waymarks.js?v=8"></script>
+<script src="js/recap.js?v=8"></script>
+<script src="js/synergy.js?v=8"></script>
+<script src="js/hello3.js?v=8"></script>
+<script src="js/monitors.js?v=8"></script>
+<script src="js/delta.js?v=8"></script>
+<script src="js/sigma.js?v=8"></script>
+<script src="js/omega.js?v=8"></script>
+<script src="js/p6.js?v=8"></script>
+<script src="js/fflogs.js?v=8"></script>
+<script src="js/demo.js?v=8"></script>
+<script src="js/demo2.js?v=8"></script>
+<script src="js/replay.js?v=8"></script>
+<script src="js/app.js?v=8"></script>
 </body>
 </html>

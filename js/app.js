@@ -1,7 +1,7 @@
 (() => {
   const $ = (s) => document.querySelector(s);
   const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
-  const app = TOP.app = { parser: null, handle: null, offset: 0, name: '', pull: null, key: null, cache: new Map(), busy: false };
+  const app = TOP.app = { parser: null, handle: null, offset: 0, name: '', pull: null, key: null, cache: new Map(), sums: new WeakMap(), report: null, view: null, busy: false };
   const opts = { sel: null, expected: true, rotate: true, names: false, signs: true, ground: true, remote: false };
   let replay = null, raf = 0, playing = false, speed = 1;
 
@@ -22,7 +22,7 @@
   }
   app.load = async (blob, name) => {
     stop();
-    app.parser = new TOP.LogParser(); app.name = name; app.offset = 0; app.pull = null; app.cache.clear();
+    app.parser = new TOP.LogParser(); app.name = name; app.offset = 0; app.pull = app.report = null; app.cache.clear(); address('');
     $('#source').textContent = `Lecture de ${name}…`;
     await read(blob, 0);
     refreshList(true);
@@ -33,7 +33,12 @@
     if (f.size <= app.offset) return;
     const count = () => app.parser.pulls.reduce((n, p) => n + done(p).length, 0), before = count();
     await read(f, app.offset);
-    refreshList(count() > before);
+    arrived(count() > before);
+  }
+  // Une nouvelle mécanique est lisible : on l'ouvre, sauf si l'utilisateur regarde un replay ou le bilan.
+  function arrived(more) {
+    if (app.view === 'recap') { refreshList(false); return showRecap(); }
+    refreshList(more && !playing);
   }
   $('#open').onclick = async () => {
     if (!window.showOpenFilePicker) return $('#file').click();
@@ -45,8 +50,35 @@
   };
   const loose = (f) => { app.handle = null; $('#live').checked = false; $('#refresh').hidden = $('#liveWrap').hidden = true; app.load(f, f.name); };
   $('#file').onchange = (e) => { if (e.target.files[0]) loose(e.target.files[0]); e.target.value = ''; };
-  $('#refresh').onclick = reread;
-  setInterval(() => { if ($('#live').checked) reread(); }, 5000);
+  const again = () => (app.report ? follow() : reread());
+  $('#refresh').onclick = again;
+  setInterval(() => { if ($('#live').checked && !app.report) reread(); }, 5000);
+  // FFLogs compte les demandes de chacun : une toutes les 45 s, et aucune quand la page est cachée.
+  setInterval(() => { if ($('#live').checked && app.report && !document.hidden) follow(); }, 45000);
+  addEventListener('visibilitychange', () => { if ($('#live').checked && app.report && !document.hidden && Date.now() - app.asked > 45000) follow(); });
+  $('#live').onchange = () => { if ($('#live').checked) again(); };
+  async function follow() {
+    const old = app.report;
+    if (!old || app.busy) return;
+    app.busy = true; app.asked = Date.now();
+    try {
+      const count = () => app.parser.pulls.reduce((n, p) => n + done(p).length, 0), before = count(), next = await TOP.fflogs.refresh(old);
+      if (app.report !== old || !next) return;
+      app.report = next; app.parser = { pulls: next.pulls };
+      // Le pull affiché a pu grandir : on garde l'écran, sauf s'il attendait encore ses données.
+      const was = app.pull, now = was && next.pulls.find((p) => p.n === was.n);
+      if (now && now !== was) {
+        if (app.cache.has(was)) app.cache.set(now, app.cache.get(was));
+        app.pull = now;
+        if (!loaded(now, app.key) && now.trios[app.key]?.done) { refreshList(false); open(now, app.key); return; }
+      }
+      arrived(count() > before);
+    } catch (e) {
+      $('#live').checked = false;
+      $('#source').textContent = `Suivi en direct arrêté. ${e.message}`;
+      if (e.auth) askFflogs(e.message);
+    } finally { app.busy = false; }
+  }
   addEventListener('dragover', (e) => e.preventDefault());
   addEventListener('drop', (e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) loose(f); });
 
@@ -82,17 +114,34 @@
       showReport(report);
     } catch (err) { askFflogs(err.message); } finally { go.disabled = false; go.textContent = 'Importer'; }
   };
-  function showReport({ title, pulls, ref }) {
+  function showReport(report) {
+    const { title, pulls, ref } = report;
     stop();
-    app.handle = null; $('#live').checked = false; $('#refresh').hidden = $('#liveWrap').hidden = true;
-    app.parser = { pulls }; app.name = `FFLogs « ${title} »`; app.pull = null; app.cache.clear();
+    app.handle = null; $('#live').checked = false; $('#refresh').hidden = $('#liveWrap').hidden = false;
+    app.report = report; app.all = false; app.asked = Date.now(); app.parser = { pulls }; app.name = `FFLogs « ${title} »`; app.pull = null; app.cache.clear();
     const asked = ref.fight === 'last' ? pulls.at(-1) : pulls.find((p) => p.n === ref.fight);
-    if (asked && ready(asked)) { if (!shown().includes(asked)) $('#reach').value = ''; refreshList(false); return open(asked); }
+    if (asked && ready(asked)) {
+      if (!shown().includes(asked)) { $('#reach').value = ''; if (!shown().includes(asked)) $('#minLen').value = 0; }
+      refreshList(false);
+      return done(asked).includes(ref.mech) ? open(asked, ref.mech, ref.t) : open(asked);
+    }
     refreshList(true);
     if (asked) showEmpty(`Le pull ${asked.n} n’atteint pas Party Synergy`, `Il s’arrête en ${TOP.PHASES[asked.rank][0]}. Choisis un autre pull dans la liste.`);
     else if (ref.fight && pulls.length) $('#source').textContent += ` Le pull ${ref.fight} du lien n’est pas un pull de TOP.`;
   }
   app.showReport = showReport;
+
+  // --- Lien direct : l'adresse de la page désigne le pull, la mécanique et l'instant ---
+  function address(hash) { try { history.replaceState(null, '', hash || location.pathname + location.search); } catch { /* sans effet hors d'un site */ } }
+  const linkNow = () => TOP.fflogs.linkTo(location.protocol === 'https:' ? location.href : 'https://yeoji-i.github.io/top-p5-analyzer/', app.pull, app.key, replay.t);
+  async function fromAddress() {
+    if (!location.hash.startsWith('#report=') || !TOP.fflogs.parseUrl(location.hash)) return;
+    $('#fflUrl').value = location.href;
+    if (!TOP.fflogs.ready()) return askFflogs('Ce lien ouvre un pull d’un rapport FFLogs. Entre ta clé une première fois pour le voir.');
+    showEmpty('Ouverture du lien…', 'Lecture du rapport sur FFLogs.');
+    try { showReport(await TOP.fflogs.open(location.href)); } catch (e) { showEmpty('Ouverture impossible', e.message); if (e.auth) askFflogs(e.message); }
+  }
+  addEventListener('hashchange', fromAddress);
 
   // --- Liste des pulls ---
   const M = TOP.MECHS;
@@ -118,13 +167,14 @@
   function refreshList(pick) {
     const all = app.parser?.pulls || [], list = shown();
     const best = all.reduce((m, p) => Math.max(m, p.rank), 0);
+    $('#recap').hidden = !all.length; $('#recap').setAttribute('aria-pressed', app.view === 'recap');
     $('#source').textContent = !app.parser ? '' : !all.length ? `${app.name} : aucun pull de TOP.`
       : `${app.name} : ${all.length} pull${all.length > 1 ? 's' : ''}, ${PHASE.map((f) => `${all.filter((p) => Object.keys(M).some((k) => M[k].phase === f && p.trios[k])).length} avec ${f}`).join(', ')}, progression max. ${TOP.PHASES[best][0]}.`;
     $('#pulls').replaceChildren(...list.map((p) => {
       const ok = ready(p);
       const key = target(p), live = ok ? key : trios(p).at(-1);
       let st = null;
-      try { if (ok && loaded(p, key)) st = analysis(p, key).verdict; } catch { st = { status: 'fail', title: 'analyse impossible' }; }
+      try { if (ok) st = loaded(p, key) ? analysis(p, key).verdict : app.sums.get(p.trios[key]) ?? null; } catch { st = { status: 'fail', title: 'analyse impossible' }; }
       const label = !live ? TOP.PHASES[p.rank][0] : ok && !st ? `${M[live].phase} ${M[live].name}, à charger` : !ok ? `${M[live].phase} ${M[live].name} en cours…` : st.status === 'ok' || / (de|pendant) /.test(st.title) ? `${M[key].phase} ${st.title}` : `${M[key].phase} ${M[key].name} : ${st.title.replace('Première erreur : ', '')}`;
       const b = el('button', { disabled: !ok, title: new Date(p.start).toLocaleTimeString('fr', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit' }) },
         el('span', { className: 'n', textContent: p.n }), el('span', { className: st?.status || '', textContent: label }), el('span', { className: 'len', textContent: clock((p.end ?? p.last) - p.start) }));
@@ -141,14 +191,101 @@
     }
   }
   $('#reach').append(el('option', { value: 'any', textContent: 'P2 et plus loin' }), ...PHASE.map((f) => el('optgroup', { label: f }, ...Object.entries(M).filter(([, m]) => m.phase === f).map(([k, m]) => el('option', { value: k, textContent: m.name })))), el('option', { value: '', textContent: 'Tous les pulls' }));
-  $('#minLen').oninput = () => refreshList(false);
+  $('#minLen').oninput = () => { refreshList(false); if (app.view === 'recap') showRecap(); };
   // Choisir une mécanique filtre la liste et ouvre son onglet dans le pull affiché.
   $('#reach').onchange = () => { const k = wanted(); refreshList(false); if (k && app.pull?.trios[k]?.done && app.key !== k) open(app.pull, k); };
 
   function showEmpty(title, body) {
-    stop(); app.pull = null;
+    stop(); app.pull = app.view = null;
     $('#main').replaceChildren(el('div', { className: 'empty' }, el('h2', { textContent: title }), el('p', { textContent: body })));
   }
+
+  // --- Bilan ---
+  const RECAP_AT_ONCE = 3; // mécaniques demandées en même temps à FFLogs
+  // Résumé d'une mécanique, ou null si elle n'a pas encore été chargée ou analysée.
+  const summed = (p, k) => app.sums.get(p.trios[k]) ?? null;
+  const sumUp = (p, k) => {
+    if (summed(p, k)) return;
+    let s;
+    try { s = TOP.summary(app.cache.get(p)?.[k] ?? M[k].analyze(p)); } catch { s = { status: 'stopped', title: 'analyse impossible', error: null, t: 0 }; }
+    app.sums.set(p.trios[k], s);
+  };
+  const inRecap = () => { const min = (+$('#minLen').value || 0) * 60000; return app.parser.pulls.filter((p) => (p.end ?? p.last) - p.start >= min); };
+  let job = null; // chargement du bilan en cours : { stop, n, of }
+  async function gather(remote) {
+    if (job) return;
+    const me = job = { stop: false, n: 0, of: 0, error: '' }, source = app.parser, todo = TOP.recap(inRecap(), summed).missing.filter((x) => remote || loaded(x.pull, x.key));
+    me.of = todo.length;
+    const alive = () => !me.stop && app.parser === source && app.view === 'recap';
+    const one = async () => {
+      while (todo.length && alive()) {
+        const { pull, key } = todo.shift(), had = loaded(pull, key);
+        if (!had) await TOP.fflogs.load(pull, key);
+        sumUp(pull, key);
+        // Le détail de tout un rapport ne tiendrait pas en mémoire : on ne garde que le résumé.
+        if (!had && app.pull !== pull) pull.trios[key].raw = null;
+        me.n++;
+        if (me.n % 8 === 0 || !had) { await new Promise((f) => setTimeout(f)); progress(); }
+      }
+    };
+    const progress = () => { const e = $('#gather'); if (e) e.textContent = `${me.n} mécaniques lues sur ${me.of}…`; };
+    try { await Promise.all(Array.from({ length: remote ? RECAP_AT_ONCE : 1 }, one)); } catch (e) { me.stop = true; me.error = e.message; if (e.auth) askFflogs(e.message); }
+    job = null;
+    if (app.view === 'recap' && app.parser) showRecap(me.error);
+  }
+  $('#recap').onclick = () => { stop(); app.pull = null; app.view = 'recap'; refreshList(false); showRecap(); };
+  const span = (ms) => { const m = Math.round(ms / 60000); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`; };
+  const plural = (n, w) => `${n} ${w}${n > 1 ? 's' : ''}`;
+  function showRecap(error = '') {
+    app.view = 'recap'; app.pull = null;
+    const pulls = inRecap(), r = TOP.recap(pulls, summed), local = r.missing.filter((x) => loaded(x.pull, x.key)), far = r.missing.length - local.length;
+    // En direct, une fois la soirée chargée, les nouvelles mécaniques suivent toutes seules.
+    if (!job && !error) { if (far && app.all && $('#live').checked) gather(true); else if (local.length) gather(false); }
+    const chips = (list) => el('p', { className: 'chips' }, ...list.map((x) => {
+      const p = x.pull || x, b = el('button', { textContent: p.n, title: x.title || `Pull ${p.n}`, disabled: !ready(p) });
+      b.onclick = () => open(p, x.key);
+      return b;
+    }));
+    const bar = (n, of, cls = '') => el('span', { className: `bar ${cls}` }, el('i', { style: `width:${of ? n / of * 100 : 0}%` }));
+    const box = el('div', { className: 'recap' }, el('h2', { textContent: 'Bilan' }));
+    box.append(el('p', { textContent: `${plural(r.n, 'pull')}, ${span(r.time)} de combat. ${r.kills ? `TOP vaincu ${r.kills} fois. ` : `Phase la plus loin atteinte : ${TOP.PHASES[r.best][0]}. `}${r.longest ? `Pull le plus long : n° ${r.longest.n}, ${clock((r.longest.end ?? r.longest.last) - r.longest.start)}.` : ''}` }));
+    if (error) box.append(el('p', { className: 'err', textContent: error }));
+    if (job) {
+      const b = el('button', { textContent: 'Arrêter' }); b.onclick = () => { if (job) job.stop = true; b.disabled = true; };
+      box.append(el('p', { className: 'todo' }, el('span', { id: 'gather', textContent: `${job.n} mécaniques lues sur ${job.of}…` }), b));
+    } else if (far) {
+      const b = el('button', { className: 'primary', textContent: 'Charger la soirée' }); b.onclick = () => { app.all = true; gather(true); showRecap(); };
+      box.append(el('p', { className: 'todo' }, b, el('span', { textContent: `${plural(far, 'mécanique')} à charger depuis FFLogs. Un long rapport peut atteindre la limite horaire de ta clé : la suite se charge alors une heure plus tard.` })));
+    }
+    const top = Math.max(1, ...r.ends.map((x) => x.pulls.length)), total = r.ends.reduce((n, x) => n + x.pulls.length, 0);
+    if (total) box.append(el('h3', { textContent: 'Où s’arrêtent les pulls' }), ...r.ends.map((x) => el('details', {}, el('summary', {}, el('b', { textContent: x.name }), bar(x.pulls.length, top), el('span', { className: 'num', textContent: `${x.pulls.length} (${Math.round(x.pulls.length / total * 100)} %)` })), chips(x.pulls))));
+    if (r.mechs.length) box.append(el('h3', { textContent: 'Réussite de chaque mécanique' }), ...r.mechs.map((x) => {
+      const rate = x.judged ? x.passed / x.judged : 0, cut = x.runs.length - x.judged, worst = x.errors[0];
+      return el('details', {}, el('summary', {}, el('b', { textContent: `${M[x.key].phase} ${M[x.key].name}` }), bar(x.passed, x.judged, rate >= .8 ? 'ok' : rate >= .5 ? 'warn' : 'fail'),
+        el('span', { className: 'num', textContent: x.judged ? `${x.passed} sur ${x.judged}` : '–' }), el('span', { className: 'muted', textContent: worst ? `Erreur la plus fréquente : ${worst.title} (${worst.runs.length})` : x.judged ? 'Aucune erreur' : 'Aucun passage complet' })),
+        ...x.errors.flatMap((e) => [el('p', { className: 'why', textContent: `${e.title}, ${plural(e.runs.length, 'pull')}` }), chips(e.runs)]),
+        ...(x.passed ? [el('p', { className: 'why', textContent: `Réussie, ${plural(x.passed, 'pull')}` }), chips(x.runs.filter((q) => q.status !== 'stopped' && q.status !== 'fail'))] : []),
+        ...(cut ? [el('p', { className: 'why', textContent: `Arrêtée sans erreur relevée, ${plural(cut, 'pull')}` }), chips(x.runs.filter((q) => q.status === 'stopped'))] : []));
+    }));
+    box.append(...(TOP.recapMore?.(r, { el, bar }) || []));
+    $('#main').replaceChildren(box);
+  }
+
+  // --- Marqueurs au sol de l'utilisateur ---
+  const way = $('#way');
+  const wayList = (m) => (m ? Object.keys(m).map((i) => 'ABCD1234'[i]).join(' ') : '');
+  function askWay(message = '') {
+    const r = app.pull && loaded(app.pull, app.key) ? analysis(app.pull, app.key) : null, here = r && Object.keys(r.marks || {}).length ? r.marks : null, mine = TOP.marks.mine();
+    $('#wayNow').textContent = mine ? `Disposition utilisée pour les pulls FFLogs : la tienne (${wayList(mine)}).` : 'Disposition utilisée pour les pulls FFLogs : celle par défaut (A au nord, 1 au nord-est).';
+    $('#wayTake').hidden = !here; $('#wayTake').onclick = () => { TOP.marks.save(here); closeWay(); };
+    $('#wayReset').hidden = !mine;
+    $('#wayErr').textContent = message; $('#wayErr').hidden = !message;
+    if (!way.open) way.showModal();
+  }
+  const closeWay = () => { $('#wayText').value = ''; way.close(); if (app.pull && replay && loaded(app.pull, app.key)) render(analysis(app.pull, app.key), replay.t); };
+  $('#wayCancel').onclick = () => way.close();
+  $('#wayReset').onclick = () => { TOP.marks.save(null); closeWay(); };
+  $('#wayForm').onsubmit = (e) => { e.preventDefault(); try { TOP.marks.save(TOP.marks.parse($('#wayText').value)); closeWay(); } catch (err) { askWay(err.message); } };
 
   // --- Vue d'un pull ---
   const m6 = (r) => M[r.key].phase === 'P6';
@@ -161,9 +298,9 @@
     });
     return box;
   }
-  async function open(p, key = target(p)) {
+  async function open(p, key = target(p), at) {
     stop();
-    app.pull = p; app.key = key; opts.sel = null;
+    app.pull = p; app.key = key; app.view = null; opts.sel = null;
     if (!loaded(p, key)) {
       showEmpty(`Chargement du pull ${p.n}, ${M[key].name}…`, 'Récupération des événements sur FFLogs.');
       app.pull = p;
@@ -180,7 +317,7 @@
       if (app.pull !== p || app.key !== key) return refreshList(false); // autre pull ou autre onglet choisi entre-temps
     }
     // Une erreur d'analyse s'affiche, au lieu de laisser l'écran de chargement.
-    try { render(analysis(p, key)); } catch (e) {
+    try { const r = analysis(p, key); app.sums.set(p.trios[key], TOP.summary(r)); render(r, at); if (p.remote) address(linkNow().slice(linkNow().indexOf('#'))); } catch (e) {
       console.error(e);
       showEmpty('Analyse impossible', `${M[key].name} du pull ${p.n} fait échouer l’analyse (${e.message}). Recharge la page ; si l’erreur revient, note le lien du rapport et le numéro du pull.`);
       app.pull = p;
@@ -225,9 +362,15 @@
     sp.onchange = () => { speed = +sp.value; };
     const tog = (key, text, full) => { const c = el('input', { type: 'checkbox', checked: opts[key] }); c.onchange = () => { opts[key] = c.checked; full ? render(r, replay.t) : replay.draw(); }; return el('label', {}, c, ` ${text}`); };
     const ground = Object.keys(TOP.waymarks(r, opts.remote)).length > 0;
+    const wayBtn = el('button', { textContent: 'Mes marqueurs au sol…' }); wayBtn.onclick = () => askWay();
+    const linkBtn = el('button', { textContent: 'Copier le lien' });
+    linkBtn.onclick = async () => {
+      const link = linkNow();
+      try { await navigator.clipboard.writeText(link); linkBtn.textContent = 'Lien copié'; setTimeout(() => { linkBtn.textContent = 'Copier le lien'; }, 2000); } catch { prompt('Lien vers ce moment :', link); }
+    };
     const stage = el('section', { className: 'stage' }, cv, steps, marks, range,
-      el('div', { className: 'play' }, btn, out, sp, tog('expected', 'Placement LPDU'), m.north ? tog('rotate', m.north) : '', tog('names', 'Pseudos', true), ground ? tog('ground', 'Marqueurs au sol') : '', r.signed ? tog('signs', 'Marqueurs des joueurs') : ''),
-      el('p', { className: 'legend', textContent: `Cercles pointillés vides : placement de la strat LPDU. Joueur pâle à contour pointillé : position estimée${app.parser?.feed ? '' : '. FFLogs n’en donne une que lorsqu’un joueur agit ou est touché'}.${r.other ? ' Placement LPDU masqué : ce groupe se place autrement.' : ''}${ground && !Object.keys(r.marks).length ? ' Marqueurs au sol : disposition par défaut (A au nord, 1 au nord-est), car FFLogs ne donne pas celle du pull. Un log ACT montre les vrais.' : ''}` + (r.signed ? ' En haut à gauche d’un joueur, son marqueur en jeu : hexagone pour Attack, maillon pour Bind (chain), rond barré pour Ignore.' : app.pull.remote ? ' Les marqueurs en jeu (Attack, Bind…) ne sont pas affichés : FFLogs ne les enregistre pas, il faut le log ACT.' : '') }));
+      el('div', { className: 'play' }, btn, out, sp, tog('expected', 'Placement LPDU'), m.north ? tog('rotate', m.north) : '', tog('names', 'Pseudos', true), ground ? tog('ground', 'Marqueurs au sol') : '', r.signed ? tog('signs', 'Marqueurs des joueurs') : '', ground ? wayBtn : '', opts.remote ? linkBtn : ''),
+      el('p', { className: 'legend', textContent: `Cercles pointillés vides : placement de la strat LPDU. Joueur pâle à contour pointillé : position estimée${app.parser?.feed ? '' : '. FFLogs n’en donne une que lorsqu’un joueur agit ou est touché'}.${r.other ? ' Placement LPDU masqué : ce groupe se place autrement.' : ''}${ground && !Object.keys(r.marks).length ? (TOP.marks.mine() ? ' Marqueurs au sol : ta disposition, car FFLogs ne donne pas celle du pull.' : ' Marqueurs au sol : disposition par défaut (A au nord, 1 au nord-est), car FFLogs ne donne pas celle du pull. « Mes marqueurs au sol… » permet de mettre la tienne.') : ''}` + (r.signed ? ' En haut à gauche d’un joueur, son marqueur en jeu : hexagone pour Attack, maillon pour Bind (chain), rond barré pour Ignore.' : app.pull.remote ? ' Les marqueurs en jeu (Attack, Bind…) ne sont pas affichés : FFLogs ne les enregistre pas, il faut le log ACT.' : '') }));
 
     // Vérifications
     const list = el('ol', { className: 'checks' }, ...r.checks.map((c) => {
@@ -294,4 +437,7 @@
   });
 
   showEmpty('Où est-ce que le pull a cassé ?', 'Ouvre un log réseau ACT (dossier %APPDATA%\\Advanced Combat Tracker\\FFXIVLogs) ou dépose-le ici. L’outil trouve tes pulls de TOP, vérifie chaque étape de Party Synergy (P2), de Hello, World et des moniteurs (P3), de Delta, Sigma et Omega (P5) et de toute la P6, puis rejoue la mécanique vue de dessus. Le fichier n’est envoyé nulle part. Tu peux aussi importer un rapport FFLogs. Pour essayer sans log, choisis un pull simulé en haut.');
+  fromAddress();
+  // Ajouts personnels, hors du dépôt (dossier local/ ignoré par git) : seulement quand la page est ouverte depuis le PC.
+  if (location.protocol === 'file:' || location.hostname === '127.0.0.1') document.head.append(el('script', { src: 'local/perso.js' }));
 })();
