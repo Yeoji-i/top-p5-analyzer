@@ -1,4 +1,4 @@
-// Sigma : assignations, vérifications, placement de la strat PF.
+// Sigma : assignations, vérifications, placement de la strat LPDU.
 (() => {
   const { A, S, N, C } = TOP;
   const { dist, norm, dir, ang, sub, D } = TOP.geo;
@@ -6,10 +6,10 @@
 
   const DIR8 = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
   const SYMBOL = { circle: '○ Rond', cross: '✕ Croix', triangle: '△ Triangle', square: '□ Carré' };
-  const PF_ORDER = ['circle', 'cross', 'triangle', 'square'];
+  const LINE = ['cross', 'square', 'circle', 'triangle']; // ordre de la ligne en LPDU, d'Omega vers le centre
   const TOWER_R = 16; // distance des tours au centre
   const MARK = ['A', 'B', 'C', 'D', '1', '2', '3', '4'];
-  // Tour de chaque repère (macro PF), selon le nombre de tours.
+  // Tour de chaque repère (macro LPDU), selon le nombre de tours.
   const TOWER_OF = {
     5: { 1: 'N', 2: 'N', A: 'O', D: 'E', B: 'SO', 3: 'SO', C: 'SE', 4: 'SE' },
     6: { 1: 'NO', 2: 'NE', A: 'O', 3: 'O', D: 'E', 4: 'E', B: 'SO', C: 'SE' },
@@ -55,7 +55,7 @@
     const pairs = [];
     const link = (a, b) => { if (a !== b && P[a] && P[b] && !P[a].partner && !P[b].partner) { P[a].partner = b; P[b].partner = a; pairs.push({ ids: [a, b], color: P[a].color }); } };
     d.tethers.forEach((x) => { if (x.k === '00DE' && inWin(x, 0, 12)) link(x.a, x.b); });
-    for (const c of PF_ORDER) { const l = ids.filter((id) => P[id].color === c); if (l.length === 2) link(...l); }
+    for (const c of LINE) { const l = ids.filter((id) => P[id].color === c); if (l.length === 2) link(...l); }
     const glitch = d.gains.some((g) => g.st === S.MID && inWin(g, 0, 12)) ? 'mid' : d.gains.some((g) => g.st === S.REMOTE && inWin(g, 0, 12)) ? 'remote' : null;
     const range = glitch === 'mid' ? 'entre 20 et 26 y' : 'au moins 34 y';
 
@@ -85,13 +85,18 @@
     const glitchCheck = (key, t, title, na0) => {
       if (!reached(t)) return na(key, na0, title);
       const both = pairs.filter((q) => q.ids.every((id) => alive(id, t - 0.2)));
-      const bad = both.filter((q) => q.ids.some((id) => has(id, S.VULN, t - 0.05)));
+      // Le malus multiplie les dégâts par dix ou plus : s'il a été retiré juste à temps, les coups restent normaux.
+      const blow = (id) => Math.max(-1, ...d.hits.filter((h) => h.tgt === id && h.dmg > 0 && Math.abs(h.t - t) < 0.7).map((h) => h.dmg));
+      const spared = (q) => q.ids.every((id) => blow(id) >= 0 && blow(id) < 250000);
+      const bad = both.filter((q) => q.ids.some((id) => has(id, S.VULN, t - 0.05)) && !spared(q));
       const gap = (q) => { const [a, b] = q.ids.map((id) => at(id, t)); return a && b ? dist(a, b) : NaN; };
+      // Le jeu a jugé l'écart mauvais : si la mesure dit le contraire, c'est qu'elle est trop vague.
+      const vague = (q) => { const g = gap(q); return q.ids.some((id) => at(id, t)?.est) || (glitch === 'mid' ? g >= 20 && g <= 26 : g >= 34); };
       if (!bad.length) return add(key, t, title, both.length === 4 ? 'ok' : 'warn', both.length === 4 ? `Quatre paires au bon écart (${both.map((q) => `${gap(q).toFixed(0)} y`).join(', ')}).` : `${both.length} paires complètes sur 4.`);
       const hurt = bad.flatMap((q) => q.ids);
       const died = hurt.filter((id) => P[id].deathT !== null && P[id].deathT > t - 0.2 && P[id].deathT < t + 2.5);
       add(key, t, title, died.length ? 'fail' : 'warn',
-        `${bad.map((q) => `{${q.ids[0]}} et {${q.ids[1]}} à ${gap(q).toFixed(1)} y`).join(' ; ')} : il faut ${range}. ${died.length ? `Le malus de dégâts a tué ${nm(died)}.` : 'Ils ont pris les dégâts avec le malus.'}`, hurt);
+        `${bad.map((q) => `{${q.ids[0]}} et {${q.ids[1]}} ${vague(q) ? `à environ ${gap(q).toFixed(0)} y (position approximative dans le log)` : `à ${gap(q).toFixed(1)} y`}`).join(' ; ')} : il faut ${range}. ${died.length ? `Le malus de dégâts a tué ${nm(died)}.` : 'Ils ont pris les dégâts avec le malus.'}`, hurt);
     };
     glitchCheck('glitch', tWave - 0.25, glitch === 'mid' ? 'Mid Glitch' : glitch ? 'Remote Glitch' : 'Glitch', 22.2);
 
@@ -116,7 +121,8 @@
 
     // 3. Discharger
     if (tPush !== null) {
-      const fell = d.deaths.filter((x) => P[x.id] && x.t > tPush && x.t < tPush + 3.2 && !d.hits.some((h) => h.tgt === x.id && h.dmg > 0 && h.t > x.t - 1.5 && h.t <= x.t + 0.1)).map((x) => x.id);
+      const fell = d.deaths.filter((x) => P[x.id] && x.t > tPush && x.t < tPush + 3.2 && !d.hits.some((h) => h.tgt === x.id && h.dmg > 0 && h.t > x.t - 1.5 && h.t <= x.t + 0.1)
+        && !(dist(at(x.id, tPush) || { x: 0, y: 0 }, C) < 5)).map((x) => x.id); // à moins de 5 y du centre, 13 y de recul ne mènent pas au mur
       if (fell.length) add('push', tPush, 'Discharger', 'fail', `${nm(fell)} : mort juste après la poussée, sans dégât reçu. Départ trop loin du centre pour 13 y de recul.`, fell);
       else if (reached(tPush + 2)) add('push', tPush, 'Discharger', 'ok', 'Personne projeté dans le mur.');
       else na('push', tPush, 'Discharger');
@@ -173,7 +179,7 @@
       const stray = towers.some((w) => w.hit) ? ids.filter((id) => alive(id, tTower - 0.2) && !towers.some((w) => w.in.includes(id))) : [];
       const txt = off.map((w) => {
         const due = ids.filter((id) => plan(id) === w);
-        return `Tour ${w.name} (${w.need} joueur${w.need > 1 ? 's' : ''}) : ${w.in.length ? nm(w.in) : 'personne'}${due.length === w.need ? `, la strat PF y attend ${nm(due)}` : ''}`;
+        return `Tour ${w.name} (${w.need} joueur${w.need > 1 ? 's' : ''}) : ${w.in.length ? nm(w.in) : 'personne'}${due.length === w.need ? `, la strat LPDU y attend ${nm(due)}` : ''}`;
       });
       if (wipe) add('towers', tTower, 'Tours', 'fail', off.length ? txt.join('. ') + '.' : stray.length ? `Tour ratée. ${nm(stray)} : dans aucune des tours réussies.` : 'Tour ratée, sans que les positions du log disent laquelle.', uniq(stray.length ? stray : off.flatMap((w) => [...w.in, ...ids.filter((id) => plan(id) === w)])));
       else add('towers', tTower, 'Tours', 'ok', `${towers.length || 'Toutes les'} tours prises${FT ? ` : ${towers.map((w) => `${w.name} ${nm(w.in) || '?'}`).join(' ; ')}` : ''}.`);
@@ -236,27 +242,27 @@
     if (F2 && rear && tEnd > 50) {
       const free = [];
       for (const id of ids) {
-        if (P[id].hw === 'near') role[id] = { s: 180, a: 90, r: 10 };
-        else if (P[id].hw === 'far') role[id] = { s: 180, a: 0, r: 10 };
+        if (P[id].hw === 'near') role[id] = { s: 180, a: 86, r: 10 };
+        else if (P[id].hw === 'far') role[id] = { s: F2.loc(at(id, tEnd) || C).z < 0 ? 0 : 180, a: 0, r: 10 }; // des deux côtés, les sauts sont les mêmes
         else if (alive(id, tEnd)) free.push(id);
       }
-      const seats = [[0, 0], [0, 45], [0, -45], [180, 0], [180, 85], [180, 101]].map(([s, a]) => ({ s, a, r: 19 }));
+      const seats = [[0, 0], [0, 45], [0, -45], [180, 0], [180, 79], [180, 98]].map(([s, a]) => ({ s, a, r: 19 }));
       Object.assign(role, nearest(free, seats, (id) => at(id, tEnd) || C, (q) => polar(F2, q.s - rear.rot * q.a, q.r)));
     }
 
     return { ...x0, F, F2, FT, pairs, glitch, armsA, armsB, tPrey, tWave, tPush, tTower, towers, plan, rear, dbl: dbl && { ...dbl, steel, t1: tDbl }, near, far, tHW, role, bad: (id, t) => has(id, S.VULN, t), ...finish(61) };
   };
 
-  // Placement type de la strat PF, pour comparer dans le replay.
+  // Placement type de la strat LPDU, pour comparer dans le replay.
   const expected = (r, id, t) => {
     const p = r.P[id];
     if (t < (r.tTower ?? 34.9) + 0.3) {
       if (!r.F || t < 6) return null;
       if (r.tPrey === null || t < r.tPrey + 0.8) {
-        const k = PF_ORDER.indexOf(p.color);
+        const k = LINE.indexOf(p.color);
         if (k < 0 || !p.partner) return null;
         const x = (q) => r.F.loc(r.at(q, Math.min(r.tPrey ?? 13.4, r.end)) || C).x;
-        return r.F.at(x(id) <= x(p.partner) ? -2 : 2, -(17.5 - 2.5 * k));
+        return r.F.at(x(id) <= x(p.partner) ? -2 : 2, -(18 - 2.6 * k));
       }
       if (p.spot === null) return null;
       if (!r.towers.length || t < r.towers[0].t + 0.5) return polar(r.F, p.spot, r.glitch === 'mid' ? 11 : 19);
@@ -335,7 +341,7 @@
     pairLine: (r, q, t) => (t >= 3 && t < 35.1 && q.ids.every((id) => r.alive(id, t)) ? { solid: true, bad: q.ids.some((id) => r.bad(id, t)) } : null),
     tags: (r, p, t) => [p.hw && t > 3 && t < r.tHW + 0.5 && (p.hw === 'near' ? 'Near' : 'Distant')],
     badge: (r, p, t) => (p.prey && r.tPrey !== null && t >= r.tPrey && t < r.tWave + 0.2 ? ['!', 'danger'] : null),
-    sort: (p) => `${PF_ORDER.indexOf(p.color)}${p.prey ? 1 : 0}`,
+    sort: (p) => `${LINE.indexOf(p.color)}${p.prey ? 1 : 0}`,
     columns: [
       ['Paire', (p) => SYMBOL[p.color] || '–'],
       ['Partenaire', (p, r, short) => (p.partner ? short(r.P[p.partner]) : '–')],

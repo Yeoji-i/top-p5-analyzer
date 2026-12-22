@@ -55,8 +55,8 @@
     // Un gain à plusieurs stacks arrive deux fois : on garde celui qui porte le nombre.
     const stacked = new Set(list.filter((e) => /^apply\w+stack$/.test(e.type)).map(buff));
     // Le début d'un cast n'a pas de position : on prend celle de sa résolution.
-    const casts = {};
-    for (const e of list) if (e.type === 'cast' && e.sourceResources) (casts[`${e.sourceID ?? e.source?.id}|${e.sourceInstance || 0}|${abil(e)}`] ??= []).push(e);
+    const casts = {}, byAb = {}, taken = new Set();
+    for (const e of list) if (e.type === 'cast' && e.sourceResources) { (casts[`${e.sourceID ?? e.source?.id}|${e.sourceInstance || 0}|${abil(e)}`] ??= []).push(e); (byAb[abil(e)] ??= []).push(e); }
 
     const last = {};
     const trace = (e, id, r) => {
@@ -85,7 +85,10 @@
           if (!foe) break;
           const ab = hex(abil(e)), dur = e.castDuration ?? e.duration ?? 0;
           npcs[s].base ??= BASE_OF[ab];
-          const end = casts[`${e.sourceID ?? e.source?.id}|${e.sourceInstance || 0}|${abil(e)}`]?.find((c) => c.timestamp >= e.timestamp && c.timestamp < e.timestamp + dur + 1500);
+          const due = (c) => c.timestamp >= e.timestamp && c.timestamp < e.timestamp + dur + 1500 && !taken.has(c);
+          // FFLogs attribue parfois le début et la fin d'un cast à deux acteurs : on se rabat sur la même action.
+          const end = casts[`${e.sourceID ?? e.source?.id}|${e.sourceInstance || 0}|${abil(e)}`]?.find(due) || byAb[abil(e)]?.find(due);
+          if (end) taken.add(end);
           line(e, '20', s, nameOf(s, e.sourceID), ab, '', t || '', nameOf(t, e.targetID), dur / 1000, ...spot(e.sourceResources || end?.sourceResources));
           break;
         }

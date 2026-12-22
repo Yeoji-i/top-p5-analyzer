@@ -43,6 +43,21 @@ TOP.ICON = { '009C': -1, '009D': 1 }; // sens horaire / antihoraire
 TOP.PAIR = { '01A0': 'circle', '01A3': 'cross', '01A1': 'triangle', '01A2': 'square' };
 TOP.PREY = '00F4';
 
+// Marqueurs en jeu posés sur les joueurs (ligne 29 d'ACT) : forme, numéro, nom.
+TOP.SIGN = Object.fromEntries([
+  ...[0, 1, 2, 3, 4, 14, 15, 16].map((k, i) => [k, ['attack', i + 1, `Attack ${i + 1}`]]),
+  ...[5, 6, 7].map((k, i) => [k, ['bind', i + 1, `Bind ${i + 1}`]]),
+  ...[8, 9].map((k, i) => [k, ['ignore', i + 1, `Ignore ${i + 1}`]]),
+  ...['Square', 'Circle', 'Cross', 'Triangle'].map((n, i) => [10 + i, [n.toLowerCase(), '', n]]),
+]);
+// Un marqueur ne va qu'à une cible, et une cible n'en porte qu'un. held : marqueur -> cible.
+TOP.trackSign = (f, held) => {
+  const k = f[3], id = f[6];
+  if (f[2] === 'Delete') { if (held[k] === id) delete held[k]; return; }
+  for (const j in held) if (held[j] === id) delete held[j];
+  held[k] = id;
+};
+
 // BaseID des acteurs (décimal, champ 10 des lignes 03)
 TOP.N = { FIST_A: 15709, FIST_B: 15710, EYE: 15716, ARM_L: 15718, ARM_R: 15719,
           BEETLE: 15724, FINAL: 14669, BOSS: 15720, M_CLONE: 15714,

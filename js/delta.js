@@ -1,4 +1,4 @@
-// Delta : assignations, vérifications, placement de la strat PF.
+// Delta : assignations, vérifications, placement de la strat LPDU.
 (() => {
   const { A, S, N, C } = TOP;
   const { dist, norm, dir, ang, dot, sub, D } = TOP.geo;
@@ -40,10 +40,34 @@
     }
     const actGain = d.gains.find((g) => (g.st === S.GREEN || g.st === S.BLUE) && inWin(g, 15, 25));
     const tAct = actGain?.t ?? 21.05;
+    const patches = []; // chaque rupture envoie Patch depuis les deux joueurs liés
+    for (const h of d.hits) if (h.ab === A.PATCH) {
+      let c = patches.find((q) => Math.abs(q.t - h.t) < 0.1);
+      if (!c) patches.push(c = { t: h.t, src: new Map() });
+      c.src.set(h.id, h);
+    }
     for (const q of pairs) {
       const l = d.losses.filter((x) => (x.st === S.GREEN || x.st === S.BLUE) && q.ids.includes(x.id) && x.t >= tAct - 0.1);
       if (l.length) q.breakT = Math.min(...l.map((x) => x.t));
-      if (q.breakT !== null) q.byDeath = q.ids.some((id) => P[id].deathT !== null && Math.abs(P[id].deathT - q.breakT) < 0.6);
+    }
+    // FFLogs n'enregistre pas la perte des tethers : on retrouve la paire par l'origine de Patch et par l'écart
+    // (un bleu casse en s'éloignant, un vert en se rapprochant).
+    if (pairs.every((q) => q.breakT === null)) for (const c of patches.sort((a, b) => a.t - b.t)) {
+      const votes = {};
+      for (const h of c.src.values()) {
+        const n = dist(h, C) > 0.5 && ids.map((id) => ({ id, r: dist(at(id, c.t) || { x: 0, y: 0 }, h) })).sort((a, b) => a.r - b.r)[0];
+        if (n && n.r < 3) votes[n.id] = 1;
+      }
+      const score = (q) => {
+        const [a, b] = q.ids.map((id) => at(id, c.t - 0.2) || C), gap = dist(a, b) - 10;
+        return 40 * q.ids.filter((id) => votes[id]).length + (q.color === 'blue' ? gap : -gap);
+      };
+      pairs.filter((q) => q.breakT === null).sort((a, b) => score(b) - score(a)).slice(0, Math.ceil(c.src.size / 2)).forEach((q) => { q.breakT = c.t; });
+    }
+    for (const q of pairs) {
+      // Mourir de Patch n'est pas une cause de rupture, c'en est l'effet.
+      const killer = (id) => d.hits.findLast((h) => h.tgt === id && h.hit && h.t <= P[id].deathT + 0.1)?.ab;
+      if (q.breakT !== null) q.byDeath = q.ids.some((id) => P[id].deathT !== null && Math.abs(P[id].deathT - q.breakT) < 0.6 && killer(id) !== A.PATCH);
     }
 
     // --- Poings ---
@@ -122,29 +146,33 @@
     if (reached(tAct + 1)) {
       const issues = [], bad = [];
       let tBad = null, sev = 'ok';
-      const flag = (s, t, msg, l) => { issues.push(msg); bad.push(...l); if (s === 'fail' || sev === 'ok') sev = s; tBad = tBad === null ? t : Math.min(tBad, t); };
+      const flag = (s, t, msg, l) => { issues.push({ t, msg }); bad.push(...l); if (s === 'fail' || sev === 'ok') sev = s; tBad = tBad === null ? t : Math.min(tBad, t); };
       const br = pairs.filter((q) => q.breakT !== null).sort((a, b) => a.breakT - b.breakT);
       const boomT = d.hits.find((h) => h.ab === A.TETHER_FAIL)?.t;
       if (boomT !== undefined) {
         const late = pairs.filter((q) => q.breakT === null || q.breakT > boomT - 0.6);
-        flag('fail', boomT, `Tether expiré sans être cassé${late.length ? ` (${late.map(label).join(' ; ')})` : ''}.`, late.flatMap((q) => q.ids));
+        // Un tether explose aussi quand l'un des deux joueurs meurt : c'est alors une conséquence.
+        const dead = d.deaths.filter((x) => late.some((q) => q.ids.includes(x.id)) && x.t > boomT - 3 && x.t < boomT + 0.3)[0];
+        if (dead) flag('warn', boomT, `Tether explosé à la mort de {${dead.id}}.`, [dead.id]);
+        else flag('fail', boomT, `Tether expiré sans être cassé${late.length ? ` (${late.map(label).join(' ; ')})` : ''}.`, late.flatMap((q) => q.ids));
       }
       for (let i = 1; i < br.length; i++) {
         if (br[i].byDeath || br[i - 1].byDeath) continue;
-        if (br[i].breakT - br[i - 1].breakT < 1.0) flag('fail', br[i].breakT, `Deux tethers cassés à ${(br[i].breakT - br[i - 1].breakT).toFixed(1)} s d’écart (${label(br[i - 1])} puis ${label(br[i])}) : les dégâts de Patch se cumulent.`, [...br[i - 1].ids, ...br[i].ids]);
+        const gap = br[i].breakT - br[i - 1].breakT;
+        if (gap < 1.0) flag('fail', br[i].breakT, `Deux tethers cassés ${gap < 0.05 ? 'en même temps' : `à ${gap.toFixed(1)} s d’écart`} (${label(br[i - 1])} puis ${label(br[i])}) : les dégâts de Patch se cumulent.`, [...br[i - 1].ids, ...br[i].ids]);
       }
       for (const q of br) {
         if (q.byDeath) { flag('warn', q.breakT, `${label(q)} : rompu par une mort.`, []); continue; }
         if (q.color === 'green' && q.breakT < 34) flag('fail', q.breakT, `${label(q)} : tether vert cassé avant la fin des moniteurs (${fmt(q.breakT)}).`, q.ids);
         else {
           const ruin = ids.filter((id) => has(id, S.TWICE_RUIN, q.breakT - 0.01));
-          if (ruin.length) flag('fail', q.breakT, `${label(q)} : cassé alors que ${nm(ruin)} ${ruin.length > 1 ? 'avaient' : 'avait'} encore Twice-come Ruin.`, q.ids);
+          if (ruin.length) flag('fail', q.breakT, `${label(q)} : cassé alors que ${nm(ruin)} ${ruin.length > 1 ? 'avaient' : 'avait'} encore Twice-come Ruin, qui ne pardonne pas un second coup.`, q.ids);
         }
       }
       const greens = br.filter((q) => q.color === 'green' && !q.byDeath && q.breakT < 47);
       if (greens.length === 2) flag('warn', greens[1].breakT, 'Les deux tethers verts étaient cassés avant Hello, World.', greens[1].ids);
       const order = br.map((q) => `${label(q)} à ${fmt(q.breakT)}`).join(' ; ');
-      add('tethers', tBad ?? br.at(-1)?.breakT ?? tAct, 'Tethers', sev, (issues.join(' ') || 'Cassés un par un, sans cumul de dégâts.') + (order ? ` Ruptures : ${order}.` : ''), uniq(bad));
+      add('tethers', tBad ?? br.at(-1)?.breakT ?? tAct, 'Tethers', sev, (issues.sort((a, b) => a.t - b.t).map((x) => x.msg).join(' ') || 'Cassés un par un, sans cumul de dégâts.') + (order ? ` Ruptures : ${order}.` : ''), uniq(bad));
     } else na('tethers', tAct, 'Tethers');
 
     // 4. Bras rotatifs
@@ -249,7 +277,7 @@
              bdHit: bd[0]?.t ?? null, pileT: d.hits.find((h) => h.ab === A.PILE)?.t ?? null, monT: mh[0]?.t ?? null, swaps, ...finish(50) };
   };
 
-  // Placement type de la strat PF (« Kinda Awk » / LPDU), pour comparer dans le replay.
+  // Placement type de la strat LPDU, réglé sur 38 Delta réussis de pulls européens, pour comparer dans le replay.
   const expected = (r, id, t) => {
     const p = r.P[id], F = r.F;
     if (!F || !p.color || !p.side || t < 5) return null;
@@ -262,29 +290,31 @@
       return { x: C.x + 19 * dir(b).x, y: C.y + 19 * dir(b).y };
     };
     if (t < (r.tFists ?? 11.4) + 0.5) {
-      if (green) return F.at(inner ? 9 : 13, 11 * (startSide(r, id) === 'N' ? -1 : 1));
-      return F.at(inner ? -10 : -14, (inner ? 4 : 9) * (startSide(r, id) === 'N' ? -1 : 1));
+      const s = startSide(r, id) === 'N' ? -1 : 1;
+      return green ? F.at(inner ? 6.5 : 13, 9.5 * s) : F.at(inner ? -6.5 : -13.5, 8 * s);
     }
-    if (t < r.tAct) return green ? F.at(11, 11 * z) : inner ? F.at(-10, 4 * z) : F.at(-14, 9 * z);
-    if (t < r.tBoom + 0.1) return green ? F.at(11, 11 * z) : F.at(-10, 4 * z);
+    // Les verts se rangent sur les deux repères. Les bleus extérieurs se serrent au milieu, les intérieurs les encadrent
+    // de loin pour casser leur tether dès qu'il s'active, puis rejoignent leur poing.
+    if (t < r.tBoom + 0.1) return green ? F.at(10, 10 * z) : F.at(-13.5, (!inner ? 2.6 : t < r.tAct + 0.2 ? 7 : 3.9) * z);
     const tBait = r.arms[0]?.t ?? 28.6;
     if (t < Math.max(tBait, r.bdHit ?? 28.8)) {
       if (green) return inner ? bait(z > 0 ? 3 : 0) : bait(z > 0 ? 4 : 5);
-      return inner ? F.at(0, 5 * z) : bait(z > 0 ? 2 : 1);
+      return inner ? F.at(0, 4.7 * z) : bait(z > 0 ? 2 : 1);
     }
     if (t < (r.pileT ?? 34)) {
-      if (green) return F.at(inner ? -7 : 7, 13 * z);
+      if (green) return F.at(inner ? -8 : 9, 13.5 * z);
       if (!r.bossMon) return null;
-      const s = dir(r.bossMon.h), k = id === r.holder ? 5 : 2.5;
-      const o = { x: C.x - s.x * k, y: C.y - s.y * k };
-      return id === r.bdT ? { x: o.x - 13 * F.right.x, y: o.y - 13 * F.right.y } : o;
+      // Le stack se met du côté épargné par Final, le porteur du moniteur un peu plus loin.
+      // La cible de Beyond Defense s'écarte vers Final.
+      const s = dir(r.bossMon.h), bd = id === r.bdT, k = bd ? (id === r.holder ? 3 : 1.5) : id === r.holder ? 4.7 : 2.4;
+      return { x: C.x - s.x * k + (bd ? 12 * F.right.x : 0), y: C.y - s.y * k + (bd ? 12 * F.right.y : 0) };
     }
     if (t > 49.5 || !r.swivel) return null;
     const s = r.swivel.safeN ? -1 : 1, from = z === s;
-    if (green) return inner ? F.at(-10, (from ? 12 : 6) * s) : from ? F.at(15, 11 * s) : F.at(-18, 2 * s);
-    if (p.hw === 'far') return F.at(0, 19 * s);
-    if (p.hw === 'near') return F.at(0, 6 * s);
-    return F.at(9, 15 * s);
+    if (green) return inner ? F.at(from ? -10 : -9.5, (from ? 11.6 : 4.3) * s) : from ? F.at(16, 10 * s) : F.at(-18.3, 2 * s);
+    if (p.hw === 'far') return F.at(0, 19.2 * s);
+    if (p.hw === 'near') return F.at(0, 6.3 * s);
+    return F.at(9.8, 16.2 * s);
   };
   // Côté d'avant swap
   const startSide = (r, id) => {

@@ -26,6 +26,7 @@
   TOP.SCENARIOS = {
     propre: 'Delta propre',
     poings: 'Delta : swap de poings oublié',
+    tethers: 'Delta : deux tethers cassés ensemble',
     hello: 'Delta : Hello, Near World mal placé',
     'sigma-propre': 'Sigma propre',
     'sigma-distance': 'Sigma : tether trop court',
@@ -118,6 +119,8 @@
     const move = (t, id, p, h) => { Object.assign(npc[id], p, { h }); push(T0 + t, '271', id, n4(h), '00', '00', n4(p.x), n4(p.y), '0.0000'); };
     const icon = (t, id, name, k) => push(T0 + t, '27', id, name, '0000', '0000', k, id, '0000', '0000');
     const raw = (t, ...f) => push(T0 + t, ...f);
+    // Marqueurs en jeu, posés sur la cible par le premier joueur
+    const signs = (t0, t1, map) => Object.entries(map).forEach(([k, i]) => { for (const [t, a] of [[t0, 'Add'], [t1, 'Delete']]) raw(t, '29', a, k, pid(0), roster[0][0], pid(i), roster[i][0]); });
     const text = () => { out.sort((a, b) => a[0] - b[0] || a[1] - b[1]); return out.map((o) => o[2]).join('\n') + '\n'; };
 
     out.push([-30, -2, `01|${ts(-30)}|462|the Omega Protocol (Ultimate)|0000000000000000`]);
@@ -132,7 +135,7 @@
 
     addNpc(200, '40000010', 'Omega-M', 7633, 15720, { x: 100, y: 100 }, 0);
     for (let i = 0; i < 6; i++) addNpc(200, `4000002${i}`, 'Omega-M', 7695, 9020, { x: 100, y: 100 }, 0);
-    return { roster, pid, npc, addNpc, cast, ability, gain, lose, tether, live, heal, hello, track, stage, move, icon, raw, text };
+    return { roster, pid, npc, addNpc, cast, ability, gain, lose, tether, live, heal, hello, track, stage, move, icon, raw, signs, text };
   };
 
   const delta = (S, kind, eyeDeg) => {
@@ -142,31 +145,33 @@
     const H = (relDeg) => eyeH + relDeg * D; // 0 = nord relatif, + = antihoraire
     // --- Déplacements : [temps, x, z] relatifs à T0 ---
     const swap = kind !== 'poings';
-    const badHello = kind === 'hello';
+    const badHello = kind === 'hello', both = kind === 'tethers';
     const spin = [-1, -1, 1, 1, 1, -1]; // index : 0 = nord relatif puis antihoraire
     const bait = (i) => { // collé au bras, du côté qui envoie le balayage hors de l'arène
       const a = i * 60 * D, b = a - spin[i] * 110 * D;
       return [-(20 * Math.sin(a) + 1.8 * Math.sin(b)), -(20 * Math.cos(a) + 1.8 * Math.cos(b))];
     };
     const W = {
-      0: [[-6, 2, 5], [5, 2, 5], [10, 9, -11], [13, 9, -11], swap ? [16.5, 11, 11] : [16.5, 11, -11], [23.7, 11, swap ? 11 : -11], [27, ...bait(3)], [28.7, ...bait(3)], [30.6, -6.5, 12.4], [36, -7, 13], [39, -10, 12], [50, -10, 12], [54, 1, 5]],
-      4: [[-6, -2, 5], [5, -2, 5], [10, 9, 11], [13, 9, 11], swap ? [16.5, 11, -11] : [16.5, 11, 11], [23.7, 11, swap ? -11 : 11], [27, ...bait(0)], [28.7, ...bait(0)], [30.6, -6.5, -12.4], [36, -7, -13], [40, -10, 1], [42.2, -10, 6], [50, -10, 6], [54, -1, 5]],
-      2: [[-6, 4, 6], [5, 4, 6], [10, 13, -11], [14, 13, -11], [15.5, 11, -11], [23.7, 11, -11], [27, ...bait(5)], [28.7, ...bait(5)], [30.6, 7, -12], [36, 7, -13], [40, -10, -8], [43, -18, 2], [50, -18, 2], [54.7, -2, 3]],
-      7: [[-6, -4, 6], [5, -4, 6], [10, 13, 11], [14, 13, 11], [15.5, 11, 11], [23.7, 11, 11], [27, ...bait(4)], [28.7, ...bait(4)], [30.6, 7, 12], [36, 7, 13], [40, 15, 11], [50, 15, 11], [54.7, 2, 3]],
-      6: [[-6, 5, 3], [5, 5, 3], [10, -14, -9], [21.1, -14, -9], [22.4, -10, -4], [23.7, -10, -4], [27, ...bait(1)], [28.7, ...bait(1)], [30.9, -5, -1], [32, -0.6, 2.6], [36, -0.6, 2.6], [40, 9, 15], [50, 9, 15], [54, 4, 3]],
-      1: [[-6, 0, -4], [5, 0, -4], [10, -14, 9], [21.1, -14, 9], [22.4, -10, 4], [23.7, -10, 4], [27, ...bait(2)], [28.7, ...bait(2)], [30.9, -5, 3], [32, 0.6, 2.6], [36, 0.6, 2.6], [40, 0, 19], [50, 0, 19], [54, 0, -3]],
-      3: [[-6, -5, 3], [5, -5, 3], [10, -10, -4], [23.7, -10, -4], [25.6, 0, -5], [28.9, 0, -5], [32, -13, 2.5], [36, -13, 2.5], [39, 0, 6], [50, 0, 6], [54, -4, 3]],
-      5: [[-6, 0, 6], [5, 0, 6], [10, -10, 4], [23.7, -10, 4], [25.6, 0, 5.4], [28.9, 0, 5.4], [30, 0, 5], [36, 0, 5], ...(badHello ? [[39, 7.5, 12.5], [50, 7.5, 12.5]] : [[39, 9, 15], [50, 9, 15]]), [54, 0, 4]],
+      0: [[-6, 2, 5], [5, 2, 5], [10, 6.5, -9.5], [13, 6.5, -9.5], swap ? [16.5, 10, 10] : [16.5, 10, -10], [23.7, 10, swap ? 10 : -10], [27, ...bait(3)], [28.7, ...bait(3)], [30.6, -6.5, 12.4], [36, -8, 13.5], [39, -10, 11.6], [50, -10, 11.6], [54, 1, 5]],
+      4: [[-6, -2, 5], [5, -2, 5], [10, 6.5, 9.5], [13, 6.5, 9.5], swap ? [16.5, 10, -10] : [16.5, 10, 10], [23.7, 10, swap ? -10 : 10], [27, ...bait(0)], [28.7, ...bait(0)], [30.6, -6.5, -12.4], [36, -8, -13.5], [40, -10, 0], [42.2, -9.5, 4.3], [50, -9.5, 4.3], [54, -1, 5]],
+      2: [[-6, 4, 6], [5, 4, 6], [10, 13, -9.5], [14, 13, -9.5], [15.5, 10, -10], [23.7, 10, -10], [27, ...bait(5)], [28.7, ...bait(5)], [30.6, 8, -12], [36, 9, -13.5], [40, -10, -8], [43, -18.3, 2], [50, -18.3, 2], [54.7, -2, 3]],
+      7: [[-6, -4, 6], [5, -4, 6], [10, 13, 9.5], [14, 13, 9.5], [15.5, 10, 10], [23.7, 10, 10], [27, ...bait(4)], [28.7, ...bait(4)], [30.6, 8, 12], [36, 9, 13.5], [40, 16, 10], [50, 16, 10], [54.7, 2, 3]],
+      6: [[-6, 5, 3], [5, 5, 3], [10, -13.5, -8], [13, -13.5, -8], [15.5, -13.5, -2.6], ...(both ? [[20, -13.5, -2.6], [21, -13.5, -5.5]] : []), [23.7, -13.5, -2.6], [27, ...bait(1)], [28.7, ...bait(1)], [30.9, -5, -1], [32, -0.6, 2.4], [36, -0.6, 2.4], [40, 9.8, 16.2], [50, 9.8, 16.2], [54, 4, 3]],
+      1: [[-6, 0, -4], [5, 0, -4], [10, -13.5, 8], [13, -13.5, 8], [15.5, -13.5, 2.6], ...(both ? [[20, -13.5, 2.6], [21, -13.5, 5.5]] : []), [23.7, -13.5, 2.6], [27, ...bait(2)], [28.7, ...bait(2)], [30.9, -5, 3], [32, 0.6, 2.4], [36, 0.6, 2.4], [40, 0, 19.2], [50, 0, 19.2], [54, 0, -3]],
+      3: [[-6, -5, 3], [5, -5, 3], [10, -6.5, -8], [13, -6.5, -8], [16.5, -13.5, -7], [21.3, -13.5, -7], [22.4, -13.5, -3.9], [23.7, -13.5, -3.9], [25.6, 0, -4.7], [28.9, 0, -4.7], [32, 12, 1.5], [36, 12, 1.5], ...(badHello ? [[39, 4, 10], [50, 4, 10]] : [[39, 0, 6.3], [50, 0, 6.3]]), [54, -4, 3]],
+      5: [[-6, 0, 6], [5, 0, 6], [10, -6.5, 8], [13, -6.5, 8], [16.5, -13.5, 7], [21.3, -13.5, 7], [22.4, -13.5, 3.9], [23.7, -13.5, 3.9], [25.6, 0, 4.9], [28.9, 0, 4.9], [30, 0, 4.7], [36, 0, 4.7], [39, 9.8, 16.2], [50, 9.8, 16.2], [54, 0, 4]],
     };
     const posL = path(W, T);
     // porteur : regarde l'est relatif, moniteur droit vers le sud
     const step = walk(posL), faceOf = (i, t) => (i === 5 && t > 29 && t < 34 ? H(-90) : step(i, t));
     S.stage(540, posL, faceOf); // Delta tombe vers 9:00 avec le stuff actuel
+    S.signs(-20, 45, { 0: 0, 1: 4, 2: 2, 3: 7 }); // posés avant le trio
+    S.signs(4, 36, { 5: 3, 6: 5 });
 
     npc['40000010'].h = eyeH;
     cast(-5, '40000010', '7B88', 'Run: ****mi* (Delta Version)', 4.7);
     ability(0, '40000010', '7B88', 'Run: ****mi* (Delta Version)', [0, 1, 2, 3, 4, 5, 6, 7], 90000);
-    const greens = [[0, 4], [2, 7]], blues = [[6, 1], [3, 5]];
+    const greens = [[0, 4], [2, 7]], blues = [[3, 5], [6, 1]];
     greens.flat().forEach((i) => gain(3.1, 'D70', 'Local Code Smell', 18, i));
     blues.flat().forEach((i) => gain(3.1, 'DB0', 'Remote Code Smell', 18, i));
     gain(3.1, 'D72', 'Hello, Near World', 44, 3);
@@ -190,8 +195,15 @@
     blues.flat().forEach((i) => { lose(21.05, 'DB0', 'Remote Code Smell', i); gain(21.05, 'DCA', 'Remote Regression', 12, i); });
     greens.forEach(([a, b]) => tether(21.05, a, b, '00E0'));
     blues.forEach(([a, b]) => tether(21.05, a, b, '00E1'));
-    const brk = (t, st, pair) => { pair.forEach((i) => lose(t, st, 'Regression', i)); ability(t + 0.09, '40000020', '7B63', 'Patch', live(t), 20000); };
+    // Patch part des deux joueurs liés et touche tout le groupe.
+    const brk = (t, st, pair, dmg = 10000) => pair.forEach((i, k) => {
+      const id = `4000002${k}`;
+      lose(t, st, 'Regression', i);
+      Object.assign(npc[id], posL(i, t));
+      ability(t + 0.09, id, '7B63', 'Patch', live(t), dmg);
+    });
     brk(21.2, 'DCA', blues[0]);
+    if (both) { brk(21.4, 'DCA', blues[1], 150000); S.track(26); return 26; }
     cast(21.9, '40000032', '7B21', 'Optical Laser', 1);
     ability(23.2, '40000032', '7B21', 'Optical Laser', live(23.2).filter((i) => inRect(posL(i, 23.2), npc['40000032'], H(180), 8)), 200000);
 
@@ -286,7 +298,7 @@
     };
 
     // Fin : [côté, angle dans le sens du laser, rayon], côté 180 = sud, où part le laser.
-    const seat = { 5: [180, 90, 10], 2: [180, 0, 10], 6: [180, 85, 19], 4: [180, 101, 19], 7: [180, 0, 19], 3: [0, 0, 19], 0: [0, 45, 19], 1: [0, -45, 19] };
+    const seat = { 5: [180, 86, 10], 2: [180, 0, 10], 6: [180, 79, 19], 4: [180, 98, 19], 7: [180, 0, 19], 3: [0, 0, 19], 0: [0, 45, 19], 1: [0, -45, 19] };
     const T_LASER = 49, T_DOUBLE = 52;
     const last = (i, t) => {
       const [side, goal, r] = seat[i];
@@ -302,7 +314,7 @@
     const W = {};
     const xy = (p) => [p.x, p.y];
     pairs.forEach(([a, b], k) => [a, b].forEach((i, side) => {
-      const z = 17.5 - 2.5 * k, x = side ? 2 : -2;
+      const z = 18 - 2.6 * k, x = side ? 2 : -2;
       const col = pol(north, Math.atan2(x, z) / D, Math.hypot(x, z));
       const wide = kind === 'sigma-distance' && i === 4 ? 13 : remote ? 19 : 11;
       const s = pol(north, spot[i], wide), g = stand(i), n = Math.hypot(g.x - 100, g.y - 100);
@@ -322,7 +334,7 @@
     const all = roster.map((_, i) => i);
     pairs.forEach(([a, b], k) => {
       tether(3.1, a, b, '00DE');
-      [a, b].forEach((i) => icon(3.1, pid(i), roster[i][0], ['01A0', '01A3', '01A1', '01A2'][k]));
+      [a, b].forEach((i) => icon(3.1, pid(i), roster[i][0], ['01A3', '01A2', '01A0', '01A1'][k]));
     });
     all.forEach((i) => gain(3.1, ...st, dur, i));
     gain(3.1, 'D72', 'Hello, Near World', 56, 5);
@@ -420,14 +432,14 @@
     const spots = sets.map(([m, shield, legs], i) => {
       const from = legs && !shield ? m + 180 : m;
       const h = [from - 45, from + 45].find((a) => Math.round(Math.abs(wrap(a - axis[i]))) % 180 !== 0);
-      return at(h, legs ? 3 : shield ? 11 : 19);
+      return at(h, legs ? 4 : shield ? 11 : 16);
     });
 
     // Rôles : 0 et 3 d'abord, 4 et 1 ensuite. 4 a 2 stacks et Second in Line : il doit prendre un moniteur.
     const wrong = kind === 'omega-moniteur';
     const cw = (north, a, r) => at(north - a, r);
     const seat1 = { 0: [180, 10], 3: [94.5, 10], 1: [-94.5, 19], [wrong ? 4 : 7]: [94.5, 19], 5: [171, 19], 6: [189, 19], [wrong ? 7 : 4]: [45, 15], 2: [-45, 15] };
-    const seat2 = { 4: [180, 10], 1: [90, 10], 0: kind === 'omega-blaster' ? [-60, 19] : [-90, 19], 2: [90, 19], 5: [170, 19], 6: [190, 19], 3: [32, 18.9], 7: [-32, 18.9] };
+    const seat2 = { 4: [180, 10], 1: [90, 10], 0: kind === 'omega-blaster' ? [-60, 19] : [-90, 19], 2: [90, 19], 5: [170, 19], 6: [190, 19], 3: [34, 18.9], 7: [-34, 18.9] };
     const W = {};
     const xy = (p) => [p.x, p.y];
     roster.forEach((_, i) => {
@@ -437,6 +449,8 @@
     });
     const pos = path(W, (x, y) => ({ x, y }));
     S.stage(711.5, pos, walk(pos));
+    S.signs(4, 36.5, { 5: wrong ? 7 : 4, 6: 2 }); // moniteurs
+    S.signs(38, 52, { 0: 3, 1: 7 }); // Blaster
 
     heal(-5);
     cast(-5, '40000010', '8015', 'Run: ****mi* (Omega Version)', 4.7);

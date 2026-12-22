@@ -14,8 +14,19 @@ for (const eyeDeg of [135, 0, -60]) {
   ok(`propre ${eyeDeg}° : placement attendu à moins de 1,5 y`, [10.5, 17, 23.2, 28.5, 33.5, 46.5].every((t) => r.ids.every((i) => TOP.geo.dist(TOP.MECHS.delta.expected(r, i, t), r.at(i, t)) < 1.5)));
   [, r] = run('poings', { eyeDeg });
   ok(`poings ${eyeDeg}° : cause trouvée`, r.verdict.title.includes('Poings') && r.deaths.length === 8 && st(r).hw === 'na');
+  [, r] = run('tethers', { eyeDeg });
+  ok(`tethers ${eyeDeg}° : cause trouvée`, r.verdict.title.includes('Tethers') && /Deux tethers/.test(r.verdict.detail) && r.deaths.length === 8);
   [, r] = run('hello', { eyeDeg });
   ok(`hello ${eyeDeg}° : cause trouvée`, r.verdict.title.includes('Hello') && st(r).arms === 'ok');
+}
+{
+  const f = (o, k) => Object.fromEntries(o.ids.map((i) => [o.P[i].job, o.signAt(i, k)?.[2]]).filter(([, v]) => v)), str = (o, k) => JSON.stringify(f(o, k));
+  const d = run('propre', {})[1], o = run('omega-propre', {})[1], s = run('sigma-propre', {})[1];
+  ok('marqueurs : posés avant ou pendant Delta, puis retirés', str(d, -4) === '{"PLD":"Attack 1","WHM":"Attack 3","SAM":"Attack 2","PCT":"Attack 4"}' && Object.keys(f(d, 20)).length === 6 && f(d, 20).SGE === 'Bind 1' && Object.keys(f(d, 40)).length === 4 && str(d, 46) === '{}');
+  ok('marqueurs : lus dans Omega, absents de Sigma', str(o, 30) === '{"WHM":"Bind 2","SAM":"Bind 1"}' && str(o, 45) === '{"SGE":"Attack 1","PCT":"Attack 2"}' && !s.signed && o.signed);
+  const h = {}, L = (a, k, i) => TOP.trackSign(['29', '', a, k, '', '', i, ''], h);
+  L('Add', '0', 'A'); L('Add', '0', 'B'); L('Delete', '0', 'A'); L('Add', '6', 'B');
+  ok('marqueurs : un seul par joueur, déplacé sans être perdu', JSON.stringify(h) === '{"6":"B"}');
 }
 const near = (r, i, t, d) => { const e = TOP.MECHS.sigma.expected(r, i, t); return e && TOP.geo.dist(e, r.at(i, t)) < d; };
 for (const o of [{}, { glitch: 'mid', steel: true, rot: 1, northDeg: 45, f2Deg: -90 }, { flip: true, steel: true, northDeg: -90, f2Deg: 180 }, { glitch: 'mid', flip: true, rot: 1, northDeg: -45, f2Deg: 0 }]) {
@@ -53,7 +64,8 @@ for (const o of [{}, { frontFirst: true, sets: [[-45, true, true], [45, false, f
   ok(`blaster ${n} : cause trouvée`, r.verdict.title.includes('Blaster') && r.checks.find((c) => c.id === 'blast').players.sort().join() === '10000001,10000008');
 }
 // --- FFLogs : un log simulé est traduit en événements FFLogs, avec les manques constatés sur un vrai rapport :
-// pas d'apparition d'acteurs, pas de position au début des casts, tours tirées depuis le centre.
+// pas d'apparition d'acteurs, pas de position au début des casts, tours tirées depuis le centre, tethers cassés sans perte de statut,
+// début et fin d'un cast parfois attribués à deux acteurs.
 const toFflogs = (log) => {
   const JOB = { 19: 'Paladin', 21: 'Warrior', 24: 'WhiteMage', 40: 'Sage', 34: 'Samurai', 22: 'Dragoon', 38: 'Dancer', 42: 'Pictomancer' };
   const ids = {}, actors = [], events = [], num = (x) => (x === '' || x === undefined ? NaN : +x);
@@ -68,7 +80,7 @@ const toFflogs = (log) => {
     switch (f[0]) {
       case '03': actor(f[2], f[2][0] === '1' ? { subType: JOB[parseInt(f[4], 16)] } : { gameID: +f[10] }); break;
       case '38': if (f[2][0] === '1') actor(f[2], { subType: JOB[parseInt(f[4].slice(-2), 16)] }); break;
-      case '20': events.push({ ...e, type: 'begincast', sourceID: actor(f[2]), targetID: actor(f[6]), abilityGameID: ab, duration: Math.round(f[8] * 1000) }); break;
+      case '20': events.push({ ...e, type: 'begincast', sourceID: actor(f[4] === TOP.A.DIFFUSE ? '4000FFFF' : f[2]), targetID: actor(f[6]), abilityGameID: ab, duration: Math.round(f[8] * 1000) }); break;
       case '21': case '22': {
         const src = res(f, 34, 40), base = { ...e, sourceID: actor(f[2]), targetID: actor(f[6]), abilityGameID: ab, sourceResources: src && (['7B04', '7B05'].includes(f[4]) ? { ...src, x: 10000, y: 10000 } : src), targetResources: res(f, 24, 30), packetID: ++pack };
         if (!events.some((q) => q.type === 'cast' && q.timestamp === e.timestamp && q.sourceID === base.sourceID && q.abilityGameID === ab)) events.push({ ...base, type: 'cast' });
@@ -77,7 +89,7 @@ const toFflogs = (log) => {
         break;
       }
       case '26': { const q = { ...e, type: 'applydebuff', sourceID: actor(f[5]), targetID: actor(f[7]), abilityGameID: 1000000 + parseInt(f[2], 16), duration: f[4] * 1000 }, n = parseInt(f[9], 16) || 0; events.push(q); if (n > 1) events.push({ ...q, type: 'applydebuffstack', stack: n }); break; }
-      case '30': events.push({ ...e, type: 'removedebuff', sourceID: actor(f[5]), targetID: actor(f[7]), abilityGameID: 1000000 + parseInt(f[2], 16) }); break;
+      case '30': if (f[2] === TOP.S.GREEN || f[2] === TOP.S.BLUE) break; events.push({ ...e, type: 'removedebuff', sourceID: actor(f[5]), targetID: actor(f[7]), abilityGameID: 1000000 + parseInt(f[2], 16) }); break;
       case '27': events.push({ ...e, type: 'headmarker', sourceID: actor(f[2]), targetID: -1, markerID: parseInt(f[6], 16) }); break;
       case '35': events.push({ ...e, type: 'tether', sourceID: actor(f[2]), targetID: actor(f[4]), tetherID: parseInt(f[8], 16) }); break;
       case '25': events.push({ ...e, type: 'death', sourceID: -1, targetID: actor(f[2]) }); break;

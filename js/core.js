@@ -47,7 +47,7 @@
 
   function collect(pull, cap, castId) {
     const d = { pos: {}, hp: {}, npcs: { ...cap.npcs }, casts: [], hits: [], gains: [], losses: [],
-                tethers: [], icons: [], deaths: [], spawns: [], jobs: { ...pull.players } };
+                tethers: [], icons: [], deaths: [], spawns: [], signs: {}, jobs: { ...pull.players } };
     const lines = cap.raw.map((l) => l.split('|'));
     const ev = lines.find((f) => (f[0] === '21' || f[0] === '22') && f[4] === castId);
     const t0 = ev ? TOP.time(ev[1]) : cap.cast + 5000;
@@ -59,6 +59,16 @@
     const life = (id, t, hp, max) => {
       if (id[0] === '1' && hp >= 0 && max > 0) (d.hp[id] ??= []).push({ t, hp, max });
     };
+    // Marqueurs en jeu : pour chaque cible, la suite de ses changements { t, k }, k null quand il est retiré.
+    const held = { ...cap.signs };
+    const sign = (t) => {
+      const now = Object.fromEntries(Object.entries(held).map(([k, id]) => [id, k]));
+      for (const id of new Set([...Object.keys(now), ...Object.keys(d.signs)])) {
+        const l = (d.signs[id] ??= []), k = now[id] ?? null;
+        if ((l.at(-1)?.k ?? null) !== k) l.push({ t, k });
+      }
+    };
+    sign(-Infinity);
     const spawned = new Set();
     const spawn = (id, t, x, y) => { if (!spawned.has(id)) { spawned.add(id); d.spawns.push({ id, t, x, y }); } };
 
@@ -91,6 +101,7 @@
         case '25': if (id[0] === '1') d.deaths.push({ t, id }); break;
         case '26': d.gains.push({ t, st: f[2], id: f[7], dur: +f[4], stacks: parseInt(f[9], 16) || 0 }); break;
         case '30': d.losses.push({ t, st: f[2], id: f[7] }); break;
+        case '29': TOP.trackSign(f, held); sign(t); break;
         case '27': d.icons.push({ t, id, icon: f[6] }); break;
         case '35': d.tethers.push({ t, a: f[2], b: f[4], k: f[8] }); break;
         case '37': life(id, t, num(f[5]), num(f[6])); place(id, t, num(f[11]), num(f[12]), num(f[14])); break;
@@ -134,6 +145,7 @@
   };
   TOP.posAt = posAt;
 
+  const NO_CAUSE = 'cause inconnue';
   const fmt = (t) => `${t < 0 ? '-' : '+'}${Math.abs(t).toFixed(1)} s`;
   TOP.fmt = fmt;
 
@@ -180,6 +192,9 @@
       const g = d.gains.filter((x) => x.id === id && x.st === st && x.t <= t).at(-1);
       return !!g && t < g.t + g.dur && !d.losses.some((x) => x.id === id && x.st === st && x.t > g.t && x.t <= t);
     };
+    const signAt = (id, t) => TOP.SIGN[d.signs[id]?.findLast((x) => x.t <= t)?.k] || null;
+    // Marqueurs portés pendant le trio, dans l'ordre. Moins d'une demi-seconde : simple passage d'un marqueur à l'autre.
+    for (const id of ids) P[id].signs = uniq((d.signs[id] || []).filter((x, i, l) => x.k !== null && (l[i + 1]?.t ?? Infinity) > -5 && (l[i + 1]?.t ?? Infinity) - x.t > 0.5).map((x) => TOP.SIGN[x.k]?.[2]).filter(Boolean));
     // Position d'un PNJ de bord d'arène, via ses actions ou à défaut sa trace.
     const npcAt = (b, abs, a = -10, z = 99) => {
       const hit = [...d.casts, ...d.hits].find((e) => abs.includes(e.ab) && inWin(e, a, z) && Math.hypot(e.x - C.x, e.y - C.y) > 10);
@@ -220,6 +235,12 @@
       const near = chain(A.NEAR1, A.NEAR2), far = chain(A.FAR1, A.FAR2);
       const wipe = d.hits.find((h) => h.ab === A.HW_WIPE && inWin(h, a, b + 5));
       if (!jumps.length && !wipe) { na(cid, tRef, title); return { near, far }; }
+      if (!jumps.length) {
+        // Un porteur qui meurt avant l'heure fait exploser son debuff sur tout le groupe.
+        const x = d.deaths.filter((q) => P[q.id]?.hw && q.t > wipe.t - 2 && q.t < wipe.t + 0.6)[0];
+        add(cid, wipe.t, title, 'fail', x ? `{${x.id}} est mort avec ${P[x.id].hw === 'near' ? 'Near' : 'Distant'} World : le debuff a explosé sur tout le groupe.` : 'Hello, World a explosé sur le groupe avant le premier saut.', x ? [x.id] : []);
+        return { near, far };
+      }
       const parts = [], bad = [];
       let warn = false;
       const show = (c) => c.map((s) => s.ids.map((id) => `{${id}}`).join(' + ')).join(' → ') || 'rien';
@@ -246,20 +267,20 @@
       const name = TOP.MECHS[key].name;
       const deaths = d.deaths.filter((x) => P[x.id] && x.t > -5 && x.t < TOP.MECHS[key].end + 6).map((x) => {
         const h = d.hits.filter((q) => q.tgt === x.id && q.hit && q.t <= x.t + 0.1 && q.t > x.t - 6).at(-1);
-        return { ...x, by: h ? (TOP.ABILITY_NAMES[h.ab] || `action ${h.ab}`) : 'cause inconnue', ab: h?.ab, dmg: h?.dmg || 0 };
+        return { ...x, by: h ? (TOP.ABILITY_NAMES[h.ab] || `action ${h.ab}`) : NO_CAUSE, ab: h?.ab, dmg: h?.dmg || 0 };
       });
       checks.sort((a, b) => a.t - b.t);
       const fail = checks.find((c) => c.status === 'fail'), warn = checks.find((c) => c.status === 'warn');
       const done = reached(tDone);
       let verdict;
       if (fail) verdict = { status: 'fail', title: `Première erreur : ${fail.title}`, t: fail.t, detail: fail.detail };
-      else if (deaths[0]) verdict = { status: 'fail', title: 'Une mort, sans erreur de mécanique détectée', t: deaths[0].t, detail: `{${deaths[0].id}} meurt sur ${deaths[0].by} : regarder les PV et la mitigation.` };
+      else if (deaths[0]) verdict = { status: 'fail', title: 'Une mort, sans erreur de mécanique détectée', t: deaths[0].t, detail: deaths[0].by === NO_CAUSE ? `{${deaths[0].id}} meurt sans dégât reçu juste avant : contact avec le mur, ou arrêt volontaire.` : `{${deaths[0].id}} meurt sur ${deaths[0].by} : regarder les PV et la mitigation.` };
       else if (!done) verdict = { status: 'warn', title: `Pull arrêté pendant ${name}`, t: d.end, detail: 'Aucune erreur relevée avant l’arrêt.' };
       else if (warn) verdict = { status: 'warn', title: `${name} passé, à surveiller : ${warn.title}`, t: warn.t, detail: warn.detail };
       else verdict = { status: 'ok', title: `${name} propre`, t: tDone, detail: 'Toutes les étapes sont validées.' };
       return { checks, deaths, verdict, done };
     };
 
-    return { key, d, P, ids, at, alive, has, base, npcAt, hitsOf, inWin, uniq, nm, reached, add, na, roster, helloWorld, finish, marks: cap.marks, end: d.end };
+    return { key, d, P, ids, at, alive, signAt, signed: ids.some((id) => P[id].signs.length), has, base, npcAt, hitsOf, inWin, uniq, nm, reached, add, na, roster, helloWorld, finish, marks: cap.marks, end: d.end };
   };
 })();

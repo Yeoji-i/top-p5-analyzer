@@ -26,6 +26,7 @@
       this.npcs = {};
       this.players = {};
       this.marks = {};
+      this.signs = {}; // le jeu les garde d'un pull à l'autre
       this.armed = true;
       this.cur = null;
       this.cap = null;
@@ -66,6 +67,7 @@
           else delete this.marks[f[3]];
           break;
         }
+        case '29': TOP.trackSign(line.split('|'), this.signs); break;
         case '20': case '21': case '22': this.action(k, line); break;
         case '26': case '30': {
           if (!p || line.slice(bar + 35, bar + 39) !== `${TOP.S.DYNAMIS}|`) break;
@@ -108,7 +110,7 @@
       const key = TOP.TRIO_OF[f[4]];
       if (key && !p.trios[key]) {
         if (this.cap) this.close(t);
-        this.cap = p.trios[key] = { cast: t, until: null, done: false, raw: [line], marks: { ...this.marks }, npcs: { ...this.npcs }, dynamis: { ...p.dynamis } };
+        this.cap = p.trios[key] = { cast: t, until: null, done: false, raw: [line], marks: { ...this.marks }, signs: { ...this.signs }, npcs: { ...this.npcs }, dynamis: { ...p.dynamis } };
       }
     }
 

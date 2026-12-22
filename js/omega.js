@@ -10,7 +10,7 @@
   };
   const DODGE = [A.STRENGTH, A.BLADEWORK, A.STEEL, A.STEEL_L, A.STEEL_R, A.BLIZZARD, A.DIFFUSE];
   const SIDES = [['N', 180], ['E', 90], ['S', 0], ['O', -90]];
-  const RANGES = [[3, 'près du centre'], [11, 'à mi-distance'], [19, 'au mur']];
+  const RANGES = [[4, 'près du centre'], [11, 'à mi-distance'], [16, 'vers le mur']];
 
   // Le point p est-il touché par cette attaque ?
   const inside = (c, p) => {
@@ -43,10 +43,14 @@
     const sets = [[10, 19.6, 18.4], [19.6, 26, 22.5]].map(([a, b, t0], i) => {
       const seen = new Set();
       const zones = d.casts.filter((c) => (SHAPES[c.ab] || c.ab === A.DIFFUSE) && inWin(c, a, b) && !seen.has(c.id + c.ab) && seen.add(c.id + c.ab)).map((c) => ({ ...c, h: c.h2 ?? c.h }));
+      // Cônes sans orientation dans le log : le long cast qui les précède donne l'axe du premier, le second est perpendiculaire.
+      const axis = d.casts.find((c) => c.ab === A.DIFFUSE_NS || c.ab === A.DIFFUSE_EW)?.ab;
+      const blind = zones.filter((z) => z.ab === A.DIFFUSE && !Number.isFinite(z.h + z.x + z.y));
+      if (axis) blind.forEach((z, k) => Object.assign(z, { x: C.x, y: C.y, h: ((axis === A.DIFFUSE_NS) === (i === 0) ? 0 : Math.PI / 2) + k * Math.PI }));
       const hits = hitsOf(DODGE, a + 1, b + 1.2).filter((h) => zones.some((z) => z.id === h.id) || inWin(h, a + 1, b));
       const t = d.hits.find((h) => h.ab === A.DIFFUSE && inWin(h, a + 1, b + 1.2))?.t ?? hits[0]?.t ?? t0;
       let safe = null;
-      if (zones.length === 4) {
+      if (zones.length === 4 && zones.every((z) => Number.isFinite(z.h + z.x + z.y))) {
         const ok = SIDES.flatMap(([side, h]) => RANGES.map(([r, range]) => ({ side, range, r, x: C.x + r * dir(h * D).x, y: C.y + r * dir(h * D).y }))).filter((p) => !zones.some((z) => inside(z, p)));
         safe = ok[0] || null;
       }
@@ -160,12 +164,12 @@
       return Object.assign(role, nearest(free, seats, (id) => at(id, te) || C, (q) => polar(F, q.a, q.r)));
     };
     const t1 = one.near[0]?.t ?? one.far[0]?.t ?? 35.1, t2 = two.near[0]?.t ?? two.far[0]?.t ?? 53.2;
-    const role1 = plan(1, FM, t1, [[45, 15], [-45, 15]]), role2 = plan(2, FB, t2, [[32, 18.9], [-32, 18.9]]);
+    const role1 = plan(1, FM, t1, [[45, 15], [-45, 15]]), role2 = plan(2, FB, t2, [[34, 18.9], [-34, 18.9]]);
 
     return { ...x0, F: null, pairs: [], sets, one, two, near: [...one.near, ...two.near], far: [...one.far, ...two.far], stacks, know, mon, mh, FM, FB, beetle, carriers, blasts: bh, tBlast, t1, t2, role1, role2, ...finish(55.5) };
   };
 
-  // Placement type de la strat PF, pour comparer dans le replay.
+  // Placement type de la strat LPDU, pour comparer dans le replay.
   const expected = (r, id, t) => {
     if (t < 9.5) return null;
     if (t < r.sets[0].t + 0.2) return r.sets[0].safe;

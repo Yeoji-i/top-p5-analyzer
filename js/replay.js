@@ -4,6 +4,24 @@
   const COL = { green: '#57cf8c', blue: '#64adff', circle: '#ff9068', cross: '#64adff', triangle: '#57cf8c', square: '#e08bd8', two: '#e08bd8', one: '#64adff', none: '#c3ccd3', danger: '#ff6b62', amber: '#ffb547', A: '#ffd75e', B: '#7fd4ff' };
   const MARK = { 0: ['A', '#ff7b73'], 1: ['B', '#ffd75e'], 2: ['C', '#64adff'], 3: ['D', '#c58bff'], 4: ['1', '#ff7b73'], 5: ['2', '#ffd75e'], 6: ['3', '#64adff'], 7: ['4', '#c58bff'] };
 
+  const SIGN = { attack: '#ff6b62', bind: '#c58bff', ignore: '#aab6bf', square: '#e08bd8', circle: '#ff9068', cross: '#64adff', triangle: '#57cf8c' };
+  // Marqueur en jeu : hexagone pour Attack, anneau de chaîne pour Bind, sens interdit pour Ignore, sinon la forme elle-même.
+  const drawSign = (g, text, [kind, n], x, y, r) => {
+    const poly = (k, a0, q = r) => { g.beginPath(); for (let i = 0; i < k; i++) { const a = a0 + i * 2 * Math.PI / k; g.lineTo(x + q * Math.cos(a), y + q * Math.sin(a)); } g.closePath(); };
+    g.save(); g.lineWidth = 2; g.strokeStyle = '#10151b'; g.fillStyle = SIGN[kind];
+    if (kind === 'attack') poly(6, Math.PI / 6);
+    else if (kind === 'triangle') poly(3, -Math.PI / 2, r * 1.1);
+    else if (kind === 'square') poly(4, Math.PI / 4, r * 1.1);
+    else if (kind === 'cross') { const w = r * 0.38; g.beginPath(); g.rect(x - r, y - w, 2 * r, 2 * w); g.rect(x - w, y - r, 2 * w, 2 * r); }
+    else if (kind === 'bind') { g.beginPath(); g.roundRect(x - r * 1.25, y - r * 0.85, r * 2.5, r * 1.7, r * 0.85); }
+    else { g.beginPath(); g.arc(x, y, r, 0, 7); }
+    if (kind !== 'cross') g.stroke();
+    g.fill();
+    if (kind === 'ignore') { g.beginPath(); g.moveTo(x - r * 0.7, y + r * 0.7); g.lineTo(x + r * 0.7, y - r * 0.7); g.strokeStyle = '#ff6b62'; g.stroke(); }
+    g.restore();
+    if (n) text(String(n), x, y + 0.5, '#0d1217', Math.max(10, r * 1.35), 800);
+  };
+
   TOP.Replay = class {
     constructor(canvas, r, opts) {
       this.cv = canvas; this.r = r; this.opts = opts; this.t = 0;
@@ -97,6 +115,11 @@
         const tags = M.tags(r, p, t).filter(Boolean);
         if (tags.length) text(tags.join(' '), x, y + R + 9, '#fff', 11);
         g.globalAlpha = 1;
+      }
+      // Marqueurs en jeu, par-dessus tout le monde
+      if (opts.signs) for (const id of order) {
+        const sign = r.alive(id, t) && r.signAt(id, t), q = sign && r.at(id, t);
+        if (q) { const [x, y] = pt(q); drawSign(g, text, sign, x - R * 1.1, y - R * 1.1, 7); }
       }
     }
   };
