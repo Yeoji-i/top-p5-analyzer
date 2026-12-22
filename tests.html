@@ -1,6 +1,6 @@
 <!doctype html><html lang="fr"><meta charset="utf-8"><title>Tests TOP</title>
 <body style="font:15px monospace;background:#10151b;color:#e6ebef"><pre id="o"></pre>
-<script src="js/data.js"></script><script src="js/parser.js"></script><script src="js/core.js"></script><script src="js/synergy.js"></script><script src="js/hello3.js"></script><script src="js/monitors.js"></script><script src="js/delta.js"></script><script src="js/sigma.js"></script><script src="js/omega.js"></script><script src="js/p6.js"></script><script src="js/fflogs.js"></script><script src="js/demo.js"></script><script src="js/demo2.js"></script>
+<script src="js/data.js?v=3"></script><script src="js/parser.js?v=3"></script><script src="js/core.js?v=3"></script><script src="js/synergy.js?v=3"></script><script src="js/hello3.js?v=3"></script><script src="js/monitors.js?v=3"></script><script src="js/delta.js?v=3"></script><script src="js/sigma.js?v=3"></script><script src="js/omega.js?v=3"></script><script src="js/p6.js?v=3"></script><script src="js/fflogs.js?v=3"></script><script src="js/demo.js?v=3"></script><script src="js/demo2.js?v=3"></script>
 <script>
 const out = []; let ko = 0;
 const ok = (n, c) => { if (!c) ko++; out.push(`${c ? 'ok  ' : 'KO  '} ${n}`); };
@@ -185,6 +185,31 @@ for (const k of Object.keys(TOP.SCENARIOS)) {
   const at = await TOP.readLog(new Blob([full.slice(0, cut)]), p, 0);
   await TOP.readLog(new Blob([full]), p, at);
   ok('lecture en deux fois', TOP.MECHS.delta.analyze(p.pulls[0]).verdict.title.includes('Hello'));
+  // Client FFLogs, sans réseau : pages de 100 événements, puis une API qui ne répond jamais.
+  const real = window.fetch, F = TOP.fflogs, sim = toFflogs(TOP.demoLog('omega-propre')), casts = Object.keys(TOP.TRIO_OF).map((h) => parseInt(h, 16)), asked = [];
+  const reply = (d) => new Response(JSON.stringify(d), { headers: { 'content-type': 'application/json' } });
+  window.fetch = async (url, { body }) => {
+    if (/token/.test(url)) return reply({ access_token: 'x', expires_in: 3600 });
+    const { query, variables: v } = JSON.parse(body);
+    if (!/events\(/.test(query)) return reply({ data: { reportData: { report: sim.report } } });
+    asked.push(body);
+    const l = sim.events.filter((e) => e.timestamp >= v.a && e.timestamp <= v.b && (!v.f || (/ in /.test(v.f) ? /cast$/.test(e.type) && casts.includes(e.abilityGameID) : e.abilityGameID === 1003444)));
+    const next = l.length > 100 && l[100].timestamp > v.a ? l[100].timestamp : null;
+    return reply({ data: { reportData: { report: { events: { data: next ? l.filter((e) => e.timestamp < next) : l, nextPageTimestamp: next } } } } });
+  };
+  await F.login('a', 'b', false);
+  const pull = (await F.open('https://www.fflogs.com/reports/aBcDeFgHiJkLmNoP')).pulls[0], key = Object.keys(pull.trios).at(-1);
+  const q = pull.trios[key], first = pull.trios.delta.at, inside = sim.events.filter((e) => e.timestamp >= q.at && e.timestamp <= q.to).length;
+  const want = 2 * inside + 2 * sim.events.filter((e) => e.abilityGameID === 1003444 && e.timestamp >= first && e.timestamp <= q.at).length; // les deux camps rendent ici la même chose
+  asked.length = 0;
+  let got = 0;
+  await Promise.all([F.load(pull, key, (n) => { got += n; }), F.load(pull, key)]);
+  ok('client fflogs : pull chargé page par page, une seule fois malgré deux clics', asked.length > 3 && asked.length === new Set(asked).size && got === want && TOP.MECHS[key].analyze(pull).verdict.status === 'ok');
+  window.fetch = (u, { signal }) => new Promise((_, no) => signal.addEventListener('abort', () => no(new Error('abort'))));
+  F.wait = 30; pull.trios[key].raw = null;
+  const e1 = await F.load(pull, key).catch((e) => e.message);
+  ok('client fflogs : une requête sans réponse est abandonnée avec un message', /trop de temps/.test(e1) && !pull.trios[key].loading);
+  window.fetch = real; F.wait = 30000;
   window.failed = ko;
   out.push('', ko ? `${ko} échec(s)` : 'Tout passe.');
   document.querySelector('#o').textContent = out.join('\n');

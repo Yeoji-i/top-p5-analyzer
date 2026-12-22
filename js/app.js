@@ -123,7 +123,8 @@
     $('#pulls').replaceChildren(...list.map((p) => {
       const ok = ready(p);
       const key = target(p), live = ok ? key : trios(p).at(-1);
-      const st = ok && loaded(p, key) ? analysis(p, key).verdict : null;
+      let st = null;
+      try { if (ok && loaded(p, key)) st = analysis(p, key).verdict; } catch { st = { status: 'fail', title: 'analyse impossible' }; }
       const label = !live ? TOP.PHASES[p.rank][0] : ok && !st ? `${M[live].phase} ${M[live].name}, à charger` : !ok ? `${M[live].phase} ${M[live].name} en cours…` : st.status === 'ok' || / (de|pendant) /.test(st.title) ? `${M[key].phase} ${st.title}` : `${M[key].phase} ${M[key].name} : ${st.title.replace('Première erreur : ', '')}`;
       const b = el('button', { disabled: !ok, title: new Date(p.start).toLocaleTimeString('fr', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit' }) },
         el('span', { className: 'n', textContent: p.n }), el('span', { className: st?.status || '', textContent: label }), el('span', { className: 'len', textContent: clock((p.end ?? p.last) - p.start) }));
@@ -167,17 +168,24 @@
       showEmpty(`Chargement du pull ${p.n}, ${M[key].name}…`, 'Récupération des événements sur FFLogs.');
       app.pull = p;
       refreshList(false);
-      try { await TOP.fflogs.load(p, key); } catch (e) {
+      let got = 0;
+      const t0 = Date.now(), note = $('#main p'), clockId = setInterval(() => { note.textContent = `Récupération des événements sur FFLogs : ${got.toLocaleString('fr')} reçus en ${Math.round((Date.now() - t0) / 1000)} s.`; }, 500);
+      try { await TOP.fflogs.load(p, key, (n) => { got += n; }); } catch (e) {
         if (app.pull !== p || app.key !== key) return;
         showEmpty('Chargement impossible', `${e.message} Clique de nouveau sur le pull pour réessayer.`);
         refreshList(false);
         if (e.auth) askFflogs(e.message);
         return;
-      }
+      } finally { clearInterval(clockId); }
       if (app.pull !== p || app.key !== key) return refreshList(false); // autre pull ou autre onglet choisi entre-temps
     }
+    // Une erreur d'analyse s'affiche, au lieu de laisser l'écran de chargement.
+    try { render(analysis(p, key)); } catch (e) {
+      console.error(e);
+      showEmpty('Analyse impossible', `${M[key].name} du pull ${p.n} fait échouer l’analyse (${e.message}). Recharge la page ; si l’erreur revient, note le lien du rapport et le numéro du pull.`);
+      app.pull = p;
+    }
     refreshList(false);
-    render(analysis(p, key));
   }
 
   function render(r, keepT) {

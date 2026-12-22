@@ -173,37 +173,46 @@
     return null;
   };
   const forget = () => { token = null; try { localStorage.removeItem(KEY); } catch { /* rien à effacer */ } };
-  const offline = () => new Error('FFLogs ne répond pas. Vérifie ta connexion, puis réessaie.');
+
+  // Une requête ne reste jamais en suspens : au bout de `wait` ms elle est abandonnée, puis tentée une seconde fois.
+  const send = async (url, opt, tries = 2) => {
+    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), TOP.fflogs.wait);
+    try {
+      const res = await fetch(url, { ...opt, signal: stop.signal }), text = await res.text();
+      if (res.status < 500 || tries < 2) return { status: res.status, ok: res.ok, html: !/json/.test(res.headers.get('content-type') || ''), json: () => JSON.parse(text) };
+    } catch {
+      if (tries < 2) throw new Error(stop.signal.aborted ? 'FFLogs met trop de temps à répondre. Réessaie dans un moment.' : 'FFLogs ne répond pas. Vérifie ta connexion, puis réessaie.');
+    } finally { clearTimeout(timer); }
+    return send(url, opt, tries - 1);
+  };
 
   // Échange l'ID et le secret contre un jeton. Le secret n'est jamais enregistré.
   const login = async (id, secret, keep) => {
-    let res;
-    try { res = await fetch(TOKEN, { method: 'POST', body: new URLSearchParams({ grant_type: 'client_credentials', client_id: id.trim(), client_secret: secret.trim() }) }); } catch { throw offline(); }
+    const res = await send(TOKEN, { method: 'POST', body: new URLSearchParams({ grant_type: 'client_credentials', client_id: id.trim(), client_secret: secret.trim() }) });
     if (res.status === 400 || res.status === 401) throw new Error('FFLogs refuse cette clé. Vérifie le Client ID et le Client Secret.');
     if (!res.ok) throw new Error(`FFLogs a répondu par une erreur ${res.status}. Réessaie dans un moment.`);
-    const j = await res.json();
+    const j = res.json();
     token = { value: j.access_token, until: Date.now() + (j.expires_in - 60) * 1000 };
     if (keep) try { localStorage.setItem(KEY, JSON.stringify(token)); } catch { /* valable jusqu'à la fermeture */ }
   };
 
   const ask = async (query, variables) => {
     const t = saved();
-    let res;
     if (!t) throw Object.assign(new Error('Il faut une clé FFLogs.'), { auth: true });
-    try { res = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${t}` }, body: JSON.stringify({ query, variables }) }); } catch { throw offline(); }
+    const res = await send(API, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${t}` }, body: JSON.stringify({ query, variables }) });
     // Un jeton refusé donne une page 404 en HTML, pas un 401.
-    if (res.status === 401 || (res.status === 404 && !/json/.test(res.headers.get('content-type') || ''))) { forget(); throw Object.assign(new Error('FFLogs n’accepte plus cette clé. Entre-la de nouveau.'), { auth: true }); }
+    if (res.status === 401 || (res.status === 404 && res.html)) { forget(); throw Object.assign(new Error('FFLogs n’accepte plus cette clé. Entre-la de nouveau.'), { auth: true }); }
     if (res.status === 429) throw new Error('Limite horaire de l’API FFLogs atteinte. Réessaie plus tard.');
     if (!res.ok) throw new Error(`FFLogs a répondu par une erreur ${res.status}. Réessaie dans un moment.`);
-    const j = await res.json();
+    const j = res.json();
     if (j.errors?.length) throw new Error(/permission|private/i.test(j.errors[0].message) ? 'Ce rapport est privé : passe-le en public ou « unlisted » sur FFLogs.' : /exist|not found/i.test(j.errors[0].message) ? 'Ce rapport n’existe pas sur FFLogs.' : `FFLogs : ${j.errors[0].message}`);
     return j.data.reportData.report;
   };
 
-  // Tous les événements d'une plage. Les deux camps sont demandés, puis les doublons retirés.
+  // Tous les événements d'une plage. Les deux camps sont demandés en même temps, puis les doublons retirés.
   const events = async (code, fight, from, to, extra = {}) => {
     const all = new Map();
-    for (const side of extra.sides || ['Friendlies', 'Enemies']) {
+    await Promise.all((extra.sides || ['Friendlies', 'Enemies']).map(async (side) => {
       for (let start = from, page = 0; start !== null && start !== undefined && page < 50; page++) {
         // Seuls les arguments utiles sont envoyés : l'API peut mal prendre un null explicite.
         const opt = [extra.type && `,dataType:${extra.type}`, extra.filter && ',filterExpression:$f'].filter(Boolean).join('');
@@ -211,9 +220,11 @@
           events(fightIDs:$ids,startTime:$a,endTime:$b,hostilityType:${side},includeResources:${!extra.light},limit:10000${opt}){data nextPageTimestamp}}}}`,
         { code, ids: fight, a: start, b: to, ...(extra.filter ? { f: extra.filter } : {}) });
         for (const e of r?.events?.data || []) all.set(JSON.stringify(e), e);
-        start = r?.events?.nextPageTimestamp ?? null;
+        extra.tick?.(r?.events?.data?.length || 0);
+        const next = r?.events?.nextPageTimestamp ?? null;
+        start = next > start ? next : null; // une page qui n'avance pas tournerait en rond
       }
-    }
+    }));
     return [...all.values()].sort((a, b) => a.timestamp - b.timestamp);
   };
 
@@ -232,22 +243,20 @@
     return { title: report.title, pulls: pullsOf(report, casts), ref };
   };
 
-  // Charge une mécanique d'un pull, à sa première ouverture. Les trios de P5 se chargent ensemble : Dynamis se suit de l'un à l'autre.
-  const load = async (pull, key) => {
-    const { code, fight, ctx } = pull.remote, p5 = TOP.MECHS[key].phase === 'P5';
-    const keys = Object.keys(pull.trios).filter((k) => !pull.trios[k].raw && (k === key || (p5 && TOP.MECHS[k].phase === 'P5')));
-    if (!keys.length) return;
-    const got = {};
-    for (const k of keys) got[k] = await events(code, [fight], pull.trios[k].at, pull.trios[k].to);
-    let dyn = [];
-    if (p5) {
-      const first = Math.min(...keys.map((k) => pull.trios[k].at)), end = Math.max(...keys.map((k) => pull.trios[k].to));
-      dyn = await events(code, [fight], first, end, { filter: `ability.id = ${DYN}`, light: true });
-      // Si le filtre ne rend rien, les trios chargés suffisent presque toujours.
-      if (!dyn.length) dyn = keys.flatMap((k) => got[k]).filter((e) => abil(e) === DYN);
-    }
-    for (const k of keys) fill(pull, k, got[k], dyn, ctx);
+  // Charge une mécanique d'un pull, à sa première ouverture. tick(n) : n événements de plus reçus.
+  const fetchOne = async (pull, key, tick) => {
+    const { code, fight, ctx } = pull.remote, trio = pull.trios[key], p5 = TOP.MECHS[key].phase === 'P5';
+    // Dynamis se suit d'un trio à l'autre : il faut les gains depuis le premier.
+    const first = p5 ? Math.min(...Object.keys(pull.trios).filter((k) => TOP.MECHS[k].phase === 'P5').map((k) => pull.trios[k].at)) : trio.at;
+    const [got, dyn] = await Promise.all([
+      events(code, [fight], trio.at, trio.to, { tick }),
+      first < trio.at ? events(code, [fight], first, trio.at, { filter: `ability.id = ${DYN}`, light: true, tick }) : [],
+    ]);
+    // Si le filtre ne rend rien, on relit les trios précédents en entier.
+    fill(pull, key, got, first < trio.at && !dyn.length ? await events(code, [fight], first, trio.at, { tick }) : dyn, ctx);
   };
+  // Un second clic pendant le chargement attend le premier au lieu de tout redemander.
+  const load = (pull, key, tick) => (pull.trios[key].raw ? Promise.resolve() : pull.trios[key].loading ??= fetchOne(pull, key, tick).finally(() => { delete pull.trios[key].loading; }));
 
-  TOP.fflogs = { parseUrl, login, forget, ready: () => !!saved(), open, load, convert, pullsOf, fill };
+  TOP.fflogs = { parseUrl, login, forget, ready: () => !!saved(), open, load, convert, pullsOf, fill, wait: 30000 };
 })();

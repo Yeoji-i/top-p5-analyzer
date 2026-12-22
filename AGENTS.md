@@ -7,3 +7,4 @@ Page statique sans dépendance ni build, qui doit continuer à s'ouvrir en `file
 - La clé FFLogs est celle de l'utilisateur : ne jamais l'écrire dans le projet, ni enregistrer le Client Secret.
 - Un verdict se fonde sur un fait du log. Le placement d'une strat ne doit jamais produire d'erreur à lui seul.
 - Après toute modification d'un fichier de `js/`, sauf `app.js` et `replay.js`, ouvrir `tests.html`.
+- Avant chaque publication, augmenter le numéro `?v=` des scripts et du style dans `index.html` et `tests.html` : sinon un navigateur peut mélanger deux versions en cache.
