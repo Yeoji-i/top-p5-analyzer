@@ -139,7 +139,8 @@
     const actors = new Map(report.masterData.actors.map((a) => [a.id, a]));
     const wall = (ms) => TOP.time(stamp(report.startTime + ms));
     return report.fights.map((f, i) => {
-      const ids = new Set(f.friendlyPlayers || []), players = {}, trios = {};
+      // FFLogs range la limit break parmi les joueurs du combat, avec un acteur par jauge : ce n'est pas un joueur.
+      const ids = new Set((f.friendlyPlayers || []).filter((n) => actors.get(n)?.subType !== 'LimitBreak')), players = {}, trios = {};
       for (const n of ids) players[`10${hex(n, 6)}`] = { name: actors.get(n)?.name || '?', job: JOB_ID[actors.get(n)?.subType] };
       const mine = casts.filter((e) => e.timestamp >= f.startTime && e.timestamp <= f.endTime).sort((a, b) => a.timestamp - b.timestamp);
       for (const e of mine) {

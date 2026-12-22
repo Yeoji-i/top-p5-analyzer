@@ -1,6 +1,6 @@
 <!doctype html><html lang="fr"><meta charset="utf-8"><title>Tests TOP</title>
 <body style="font:15px monospace;background:#10151b;color:#e6ebef"><pre id="o"></pre>
-<script src="js/data.js?v=4"></script><script src="js/parser.js?v=4"></script><script src="js/core.js?v=4"></script><script src="js/synergy.js?v=4"></script><script src="js/hello3.js?v=4"></script><script src="js/monitors.js?v=4"></script><script src="js/delta.js?v=4"></script><script src="js/sigma.js?v=4"></script><script src="js/omega.js?v=4"></script><script src="js/p6.js?v=4"></script><script src="js/fflogs.js?v=4"></script><script src="js/demo.js?v=4"></script><script src="js/demo2.js?v=4"></script>
+<script src="js/data.js?v=5"></script><script src="js/parser.js?v=5"></script><script src="js/core.js?v=5"></script><script src="js/synergy.js?v=5"></script><script src="js/hello3.js?v=5"></script><script src="js/monitors.js?v=5"></script><script src="js/delta.js?v=5"></script><script src="js/sigma.js?v=5"></script><script src="js/omega.js?v=5"></script><script src="js/p6.js?v=5"></script><script src="js/fflogs.js?v=5"></script><script src="js/demo.js?v=5"></script><script src="js/demo2.js?v=5"></script>
 <script>
 const out = []; let ko = 0;
 const ok = (n, c) => { if (!c) ko++; out.push(`${c ? 'ok  ' : 'KO  '} ${n}`); };
@@ -149,6 +149,8 @@ const toFflogs = (log) => {
     }
   }
   const end = Math.round(TOP.time(log.trimEnd().split('\n').at(-1).split('|')[1]) - t0);
+  // Comme le vrai FFLogs : la limit break figure parmi les joueurs du combat, parfois deux fois.
+  for (const n of [9001, 9002]) actors.push({ id: n, name: 'Limit Break', type: 'Player', subType: 'LimitBreak', gameID: 0 });
   const players = actors.filter((a) => a.type === 'Player').map((a) => a.id);
   return { events, report: { code: 'abcdefghijklmnop', title: 'simulé', startTime: Date.UTC(2026, 11, 22), masterData: { actors }, fights: [{ id: 1, name: 'TOP', encounterID: 1077, gameZone: { id: 1122 }, kill: false, startTime: 0, endTime: end, lastPhase: 5, friendlyPlayers: players }] } };
 };
