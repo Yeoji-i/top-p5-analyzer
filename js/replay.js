@@ -1,8 +1,23 @@
 // Rendu du replay sur canvas.
 (() => {
   const { D, dir, sub } = TOP.geo;
-  const COL = { green: '#57cf8c', blue: '#64adff', circle: '#ff9068', cross: '#64adff', triangle: '#57cf8c', square: '#e08bd8', two: '#e08bd8', one: '#64adff', none: '#c3ccd3', danger: '#ff6b62', amber: '#ffb547', A: '#ffd75e', B: '#7fd4ff' };
+  const COL = { green: '#57cf8c', blue: '#64adff', circle: '#ff9068', cross: '#64adff', triangle: '#57cf8c', square: '#e08bd8', two: '#e08bd8', one: '#64adff', none: '#c3ccd3', danger: '#ff6b62', amber: '#ffb547', A: '#ffd75e', B: '#7fd4ff', red: '#ff7b73', tank: '#64adff', heal: '#57cf8c', dps: '#ff9068' };
   const MARK = { 0: ['A', '#ff7b73'], 1: ['B', '#ffd75e'], 2: ['C', '#64adff'], 3: ['D', '#c58bff'], 4: ['1', '#ff7b73'], 5: ['2', '#ffd75e'], 6: ['3', '#64adff'], 7: ['4', '#c58bff'] };
+
+  // Forme PlayStation d'un joueur, au trait, comme dans le jeu
+  const drawShape = (g, kind, x, y, r) => {
+    const trace = () => {
+      g.beginPath();
+      if (kind === 'circle') g.arc(x, y, r, 0, 7);
+      else if (kind === 'square') g.rect(x - r * 0.9, y - r * 0.9, r * 1.8, r * 1.8);
+      else if (kind === 'triangle') { g.moveTo(x, y - r * 1.1); g.lineTo(x + r * 1.05, y + r * 0.8); g.lineTo(x - r * 1.05, y + r * 0.8); g.closePath(); }
+      else { const k = r * 0.85; g.moveTo(x - k, y - k); g.lineTo(x + k, y + k); g.moveTo(x + k, y - k); g.lineTo(x - k, y + k); }
+    };
+    g.save(); g.lineJoin = g.lineCap = 'round';
+    trace(); g.lineWidth = 6.5; g.strokeStyle = '#10151b'; g.stroke();
+    trace(); g.lineWidth = 3; g.strokeStyle = COL[kind]; g.stroke();
+    g.restore();
+  };
 
   const SIGN = { attack: '#ff6b62', bind: '#c58bff', ignore: '#aab6bf', square: '#e08bd8', circle: '#ff9068', cross: '#64adff', triangle: '#57cf8c' };
   // Marqueur en jeu : hexagone pour Attack, anneau de chaîne pour Bind, sens interdit pour Ignore, sinon la forme elle-même.
@@ -36,7 +51,8 @@
       if (!w) return;
       if (cv.width !== Math.round(w * dpr)) { cv.width = cv.height = Math.round(w * dpr); }
       const g = cv.getContext('2d');
-      const F = opts.rotate ? (M.frameAt ? M.frameAt(r, t) : r.F) : null;
+      const paint = (p) => COL[M.color ? M.color(r, p, t) : p.color] || COL.none;
+      const F = opts.rotate && M.north ? (M.frameAt ? M.frameAt(r, t) : r.F) : null;
       const s = w / 48;
       const pt = (p) => {
         if (F) { const l = F.loc(p); return [w / 2 + l.x * s, w / 2 + l.z * s]; }
@@ -94,7 +110,7 @@
       if (opts.expected) for (const id of r.ids) {
         if (opts.sel && opts.sel !== id) continue;
         const e = M.expected(r, id, t); if (!e) continue;
-        const [x, y] = pt(e); g.beginPath(); g.arc(x, y, 0.95 * s, 0, 7); g.setLineDash([3, 3]); g.lineWidth = 1.5; g.strokeStyle = COL[r.P[id].color] || COL.none; g.stroke(); g.setLineDash([]);
+        const [x, y] = pt(e); g.beginPath(); g.arc(x, y, 0.95 * s, 0, 7); g.setLineDash([3, 3]); g.lineWidth = 1.5; g.strokeStyle = paint(r.P[id]); g.stroke(); g.setLineDash([]);
         const q = r.at(id, t);
         if (opts.sel && q) { g.beginPath(); g.moveTo(...pt(q)); g.lineTo(x, y); g.lineWidth = 1; g.stroke(); }
       }
@@ -104,12 +120,14 @@
       const order = [...r.ids].sort((a, b) => (a === opts.sel) - (b === opts.sel));
       for (const id of order) {
         const p = r.P[id], q = r.at(id, t); if (!q) continue;
-        const [x, y] = pt(q), live = r.alive(id, t), col = COL[p.color] || COL.none;
+        const [x, y] = pt(q), live = r.alive(id, t), col = paint(p);
         g.globalAlpha = live ? 1 : 0.35;
         if (Number.isFinite(q.h) && live) { const a = ca(q.h); g.beginPath(); g.moveTo(x + Math.cos(a) * (R + 6), y + Math.sin(a) * (R + 6)); g.lineTo(x + Math.cos(a + 0.5) * R, y + Math.sin(a + 0.5) * R); g.lineTo(x + Math.cos(a - 0.5) * R, y + Math.sin(a - 0.5) * R); g.fillStyle = col; g.fill(); }
         g.beginPath(); g.arc(x, y, R, 0, 7); g.fillStyle = id === opts.sel ? '#fff' : col; g.fill();
         if (q.est) { g.setLineDash([2, 3]); g.lineWidth = 2; g.strokeStyle = '#10151b'; g.stroke(); g.setLineDash([]); }
         text(live ? p.job : '✕', x, y, '#0d1217', Math.max(9, R * 0.72), 700);
+        const shape = M.shape?.(r, p, t);
+        if (shape) drawShape(g, shape, x, y - R - 9, 6.5);
         const badge = M.badge(r, p, t);
         if (badge) { g.beginPath(); g.arc(x + R * 0.9, y - R * 0.9, R * 0.5, 0, 7); g.fillStyle = COL[badge[1]]; g.fill(); text(badge[0], x + R * 0.9, y - R * 0.9, '#0d1217', Math.max(8, R * 0.6), 700); }
         const tags = M.tags(r, p, t).filter(Boolean);

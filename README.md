@@ -1,10 +1,17 @@
-# TOP P5 Analyzer
+# TOP Analyzer
 
-Analyse et rejoue la P5 de The Omega Protocol (Ultimate) à partir d'un log réseau ACT ou d'un rapport FFLogs. Couvre les trois trios : **Run: Dynamis Delta, Sigma et Omega**. Inspiré du principe d'analyzer.wtfdig.info.
+Analyse et rejoue The Omega Protocol (Ultimate) à partir d'un log réseau ACT ou d'un rapport FFLogs. Couvre :
+
+- **P2** : Party Synergy, avec la forme et le partenaire de chaque joueur ;
+- **P3** : Hello, World, puis les moniteurs (Oversampled Wave Cannon) ;
+- **P5** : Run: Dynamis Delta, Sigma et Omega ;
+- **P6** : Cosmo Arrow 1, Wave Cannon 1, Cosmo Arrow 2, Wave Cannon 2, Cosmo Meteor, Magic Number.
+
+Inspiré du principe d'analyzer.wtfdig.info.
 
 ## Utilisation
 
-Ouvrir `index.html` dans Chrome ou Edge, puis « Ouvrir un log ACT » (`%APPDATA%\Advanced Combat Tracker\FFXIVLogs`). Le fichier est lu dans le navigateur, il n'est jamais envoyé. « Suivi en direct » relit la fin du log toutes les 5 s et ouvre le dernier trio terminé. Un pull qui contient plusieurs trios a un onglet pour chacun.
+Ouvrir `index.html` dans Chrome ou Edge, puis « Ouvrir un log ACT » (`%APPDATA%\Advanced Combat Tracker\FFXIVLogs`). Le fichier est lu dans le navigateur, il n'est jamais envoyé. « Suivi en direct » relit la fin du log toutes les 5 s et ouvre la dernière mécanique terminée. Un pull a un onglet par mécanique atteinte. « Afficher » filtre les pulls selon la mécanique atteinte.
 
 « Importer de FFLogs » prend le lien d'un rapport ou d'un pull (`?fight=12`, `?fight=last`). Au premier import, il faut une clé gratuite : créer un client sur fflogs.com/api/clients, puis copier le Client ID et le Client Secret. Le secret n'est pas enregistré, seul le jeton rendu par FFLogs peut l'être (`localStorage`). Un pull n'est téléchargé qu'à son ouverture. Le rapport doit être public ou « unlisted ».
 
@@ -14,17 +21,21 @@ Clavier : espace pour lire ou mettre en pause, flèches pour avancer de 0,25 s (
 
 ## Fichiers
 
-- `js/data.js` : ID de casts, statuts, tethers, acteurs, et `TOP.MECHS`, la liste des trios avec leurs étapes.
-- `js/parser.js` : découpe le log en pulls, garde les lignes brutes de chaque trio (75 s à partir du cast) et les stacks de Dynamis.
-- `js/core.js` : commun aux trios (lecture des lignes, joueurs, Hello, World, verdict).
-- `js/delta.js`, `js/sigma.js`, `js/omega.js` : assignations, vérifications, placement de la strat LPDU, dessin et colonnes du tableau. Un nouveau trio = une entrée dans `TOP.MECHS` et un fichier de ce type.
+- `js/data.js` : ID de casts, statuts, tethers, acteurs, et `TOP.MECHS`, la liste des mécaniques avec leur phase et leurs étapes.
+- `js/parser.js` : découpe le log en pulls, garde les lignes brutes de chaque mécanique (75 s à partir du cast en P5, la durée de la mécanique plus 14 s ailleurs) et les stacks de Dynamis.
+- `js/core.js` : commun aux mécaniques (lecture des lignes, joueurs, zones, malus de Glitch, Hello, World de P5, verdict).
+- `js/synergy.js` (P2), `js/hello3.js` et `js/monitors.js` (P3), `js/delta.js`, `js/sigma.js`, `js/omega.js` (P5), `js/p6.js` : assignations, vérifications, placement de la strat LPDU, dessin et colonnes du tableau. Une nouvelle mécanique = une entrée dans `TOP.MECHS` et un fichier de ce type.
 - `js/fflogs.js` : client de l'API v2 de FFLogs, et conversion des événements en lignes ACT pour que l'analyse soit la même.
 - `js/replay.js` : dessin. `js/app.js` : interface.
-- `js/demo.js` : pulls simulés, produits au format ACT. `tests.html` : à ouvrir pour lancer les tests.
+- `js/demo.js` (P5) et `js/demo2.js` (P2, P3, P6) : pulls simulés, produits au format ACT. `tests.html` : à ouvrir pour lancer les tests.
 
 ## Ce qui est vérifié, et sur quoi
 
 - Les verdicts reposent sur les faits du log (qui a été touché par quoi), pas sur l'écart au placement LPDU. Le placement n'est qu'un repère visuel.
+- ACT écrit une mort environ 2 s après la chute des PV à zéro : elle est ramenée à cet instant. FFLogs contient des morts fausses ou en double (un joueur qui agit encore après) : elles sont ignorées.
+
+### P5
+
 - Timings et enchaînement calés sur un kill réel vu sur FFLogs (décembre 2026) : tethers +3,1 s, activation +21 s, moniteurs +33,6 s, Hello, World +47,2 s après le cast. Sigma : paires +3,1 s, Wave Cannon +22,4 s, Discharger +30,9 s, tours +34,9 s, Steel ou Blizzard +52 s, Hello, World +59,2 s. Omega : esquives +18,4 s et +22,5 s, Hello, World +35,1 s et +53,2 s, moniteurs +35,7 s, Blaster +51,5 s.
 - Lecture des tethers, moniteurs, dégâts et positions contrôlée sur la P3 de logs ACT réels.
 - Glitch de Sigma : le verdict suit Vulnerability Up, que le jeu pose tant que l'écart de paire est mauvais. Contrôlé sur 44 Party Synergy (P2) réels : concorde avec 20 à 26 y (Mid) et 34 y ou plus (Remote) dans environ 96 % des relevés.
@@ -40,6 +51,29 @@ Clavier : espace pour lire ou mettre en pause, flèches pour avancer de 0,25 s (
 - Limites de FFLogs : pas de porteur de poing dans Delta, position des tours de Sigma déduite des joueurs touchés (une tour ratée n'est pas située, mais les joueurs hors des tours réussies sont nommés), moins de positions qu'un log ACT quand le boss est inciblable.
 - Tours de Sigma : la correspondance repère au sol → tour suit la macro LPDU. Elle sert à dire qui était attendu, jamais à décider d'une erreur.
 
+### P2 et P3
+
+Contrôlées sur des pulls publics FFLogs, réussis et ratés, et sur des logs ACT réels.
+
+| Mécanique | FFLogs, propres / ratés ou arrêtés | ACT, propres / ratés ou arrêtés | Écart médian au placement LPDU |
+|---|---|---|---|
+| Party Synergy | 41 / 24 | 19 / 25 | 0,5 à 1,4 y |
+| Hello, World | 41 / 18 | 7 / 11 | 0,6 à 1,3 y |
+| Moniteurs | 34 / 8 | 3 / 6 | 1,1 à 1,4 y |
+
+- Chaque raté a une cause visible dans le log (coup, malus, debuff expiré ou mort).
+- Hello, World : un rot dure 27 s. Pris plus de 4,5 s environ après les tours, il explose après le debuff de la tour suivante et ne le retire plus. C'est la cause de trois wipes ACT et d'un wipe FFLogs.
+- Moniteurs : une partie des groupes joue une variante, premier porteur au sud. Le placement affiché ne leur correspond pas, le verdict reste bon.
+
+### P6
+
+168 blocs réels venus de FFLogs. Aucun log ACT réel de P6 n'a été contrôlé.
+
+- Écart médian au placement LPDU : 1,3 y pour Wave Cannon 1, 0,8 y pour la charge, 2 y pour Cosmo Meteor, 2 à 3 y pour Cosmo Arrow 2 (5 groupes propres sur 13 y ont un autre arrangement).
+- Pas de placement affiché pour Cosmo Arrow 1, Wave Cannon 2, les flares et Magic Number : la strat n'y fixe pas de place par joueur.
+- Destruction des comètes : seulement contrôlée sur un pull simulé, les données FFLogs utilisées ne contiennent pas les dégâts des joueurs.
+- Magic Number : le tank qui lance le limit break meurt en général sur le coup, ce n'est pas compté comme une erreur.
+
 ## Sources
 
-ID et strat : BossMod (`TOPEnums.cs`, `P5Delta.cs`, `P5Sigma.cs`, `P5Omega.cs`), cactbot (`the_omega_protocol`), guides Icy Veins et Tuufless. Strat LPDU : [toolbox P5](https://ff14.toolboxgaming.space/?id=955389449416761&preview=1), [guide Thaliak](https://thaliak.com/ultimates/top/), [macro des tours de Sigma](https://pastebin.com/BYFnuLd6). Marqueurs en jeu : LogGuide de cactbot.
+ID et strat : BossMod (`TOPEnums.cs`, `P5Delta.cs`, `P5Sigma.cs`, `P5Omega.cs`), cactbot (`the_omega_protocol`), guides Icy Veins et Tuufless. Strat LPDU : [toolbox P5](https://ff14.toolboxgaming.space/?id=955389449416761&preview=1), [guide Thaliak](https://thaliak.com/ultimates/top/), [macro des tours de Sigma](https://pastebin.com/BYFnuLd6). Marqueurs en jeu : LogGuide de cactbot. LPDU P2, P3 et P6 : toolbox [Party Synergy](https://ff14.toolboxgaming.space/?id=502396712985961&preview=1), [Hello, World](https://ff14.toolboxgaming.space/?id=702399575985961&preview=1), [moniteurs](https://ff14.toolboxgaming.space/?id=736282987145761&preview=1), [raidplan P6](https://raidplan.io/plan/mh3bX4KJ9d8rT9nk).

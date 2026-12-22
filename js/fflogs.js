@@ -2,7 +2,7 @@
 // pour que l'analyse soit exactement la même que sur un log local.
 (() => {
   const API = 'https://www.fflogs.com/api/v2/client', TOKEN = 'https://www.fflogs.com/oauth/token';
-  const WINDOW = 75000, KEY = 'top-fflogs-token';
+  const KEY = 'top-fflogs-token';
   const TRIO_IDS = Object.keys(TOP.TRIO_OF).map((h) => parseInt(h, 16));
   const DYN = 1000000 + parseInt(TOP.S.DYNAMIS, 16);
 
@@ -15,7 +15,7 @@
   const BASE_OF = {
     '7B8C': TOP.N.BEETLE, '7B94': TOP.N.BEETLE, '7B95': TOP.N.BEETLE, '7E76': TOP.N.BEETLE,
     '7F76': TOP.N.FINAL, '7B96': TOP.N.FINAL, '7B97': TOP.N.FINAL, '7B73': TOP.N.FINAL, '7B9B': TOP.N.FINAL, '7B9C': TOP.N.FINAL,
-    '7B21': TOP.N.EYE, '7B8F': TOP.N.REAR,
+    '7B21': TOP.N.EYE, '7B8F': TOP.N.REAR, '7BB5': TOP.N.COMET,
   };
 
   // --- Conversion ---
@@ -57,6 +57,14 @@
     // Le début d'un cast n'a pas de position : on prend celle de sa résolution.
     const casts = {}, byAb = {}, taken = new Set();
     for (const e of list) if (e.type === 'cast' && e.sourceResources) { (casts[`${e.sourceID ?? e.source?.id}|${e.sourceInstance || 0}|${abil(e)}`] ??= []).push(e); (byAb[abil(e)] ??= []).push(e); }
+
+    // FFLogs note une mort dès qu'un coup dépasse les PV, même sous invulnérabilité, et répète les vraies morts deux secondes
+    // plus tard. On retire les répétitions, et les morts sans répétition suivies de PV positifs.
+    const fallen = list.filter((e) => e.type === 'death'), who = (e) => e.targetID ?? e.target?.id, rankOf = new Map(fallen.map((e, i) => [e, i]));
+    const next = (a, b, ms) => who(a) === who(b) && rankOf.get(b) > rankOf.get(a) && b.timestamp - a.timestamp < ms;
+    const again = new Set(fallen.filter((e) => fallen.some((x) => next(x, e, 3000))));
+    const survived = new Set(fallen.filter((e) => !fallen.some((x) => next(e, x, 3000)) && list.some((x) => x.timestamp > e.timestamp && x.timestamp <= e.timestamp + 2500
+      && ((x.targetID === who(e) && x.targetResources?.hitPoints > 0) || (x.sourceID === who(e) && x.sourceResources?.hitPoints > 0)))));
 
     const last = {};
     const trace = (e, id, r) => {
@@ -104,7 +112,7 @@
           break;
         case 'headmarker': if (s) line(e, '27', s, nameOf(s, e.sourceID), '', '', hex(e.markerID, 4)); break;
         case 'tether': if (s && t) line(e, '35', s, nameOf(s, e.sourceID), t, nameOf(t, e.targetID), '', '', hex(e.tetherID, 4)); break;
-        case 'death': if (t) line(e, '25', t, nameOf(t, e.targetID), s || '', nameOf(s, e.sourceID)); break;
+        case 'death': if (t && !again.has(e) && !survived.has(e)) line(e, '25', t, nameOf(t, e.targetID), s || '', nameOf(s, e.sourceID)); break;
       }
     }
     return { lines: out, npcs };
@@ -117,7 +125,7 @@
     return n;
   };
 
-  // Remplit un pull de la liste avec les événements d'un trio.
+  // Remplit un pull de la liste avec les événements d'une mécanique.
   const fill = (pull, key, events, dyn, ctx) => {
     const trio = pull.trios[key], { lines, npcs } = convert(events, ctx);
     const head = stamp(ctx.start + trio.at);
@@ -126,7 +134,7 @@
     Object.assign(trio, { raw: [...roster, ...lines], npcs, dynamis: dynamisAt(dyn, ctx, trio.at) });
   };
 
-  // Pulls au format attendu par l'interface. casts : casts des trois trios sur tout le rapport.
+  // Pulls au format attendu par l'interface. casts : casts qui ouvrent les mécaniques, sur tout le rapport.
   const pullsOf = (report, casts) => {
     const actors = new Map(report.masterData.actors.map((a) => [a.id, a]));
     const wall = (ms) => TOP.time(stamp(report.startTime + ms));
@@ -135,14 +143,16 @@
       for (const n of ids) players[`10${hex(n, 6)}`] = { name: actors.get(n)?.name || '?', job: JOB_ID[actors.get(n)?.subType] };
       const mine = casts.filter((e) => e.timestamp >= f.startTime && e.timestamp <= f.endTime).sort((a, b) => a.timestamp - b.timestamp);
       for (const e of mine) {
-        const key = TOP.TRIO_OF[hex(abil(e))];
-        if (!key || trios[key]) continue;
-        const at = e.type === 'cast' ? e.timestamp - 4900 : e.timestamp;
-        const stop = at + WINDOW < f.endTime ? at + WINDOW : null;
+        const key = TOP.opens(hex(abil(e)), wall(e.timestamp), trios);
+        if (!key) continue;
+        const at = e.type === 'cast' ? e.timestamp - 4900 : e.timestamp, lim = at + TOP.MECHS[key].window;
+        // Une mécanique s'arrête au plus tard quand la suivante commence.
+        for (const k in trios) if (trios[k].to > at) Object.assign(trios[k], { to: at, until: wall(at) });
+        const stop = lim < f.endTime ? lim : null;
         trios[key] = { at, to: stop ?? f.endTime, cast: wall(at), until: stop && wall(stop), done: true, raw: null, marks: {}, npcs: {}, dynamis: {} };
       }
       const last = Object.keys(TOP.MECHS).filter((k) => trios[k]).at(-1), phase = f.lastPhase || 1;
-      const rank = phase >= 6 ? 9 : last ? TOP.PHASE_OF[TOP.MECHS[last].cast] : phase - 1;
+      const rank = Math.max(last ? TOP.RANK[last] : 0, TOP.PHASES.findIndex(([n]) => n.startsWith(`P${phase}`)));
       return { n: f.id, order: i, start: wall(f.startTime), end: wall(f.endTime), last: wall(f.endTime), result: f.kill ? 'kill' : 'wipe', rank, players, deaths: [], dynamis: {}, trios,
         remote: { code: report.code, fight: f.id, ctx: { start: report.startTime, actors, players: ids } } };
     });
@@ -222,16 +232,20 @@
     return { title: report.title, pulls: pullsOf(report, casts), ref };
   };
 
-  // Charge les trios d'un pull à la première ouverture.
-  const load = async (pull) => {
-    const { code, fight, ctx } = pull.remote, keys = Object.keys(pull.trios).filter((k) => !pull.trios[k].raw);
+  // Charge une mécanique d'un pull, à sa première ouverture. Les trios de P5 se chargent ensemble : Dynamis se suit de l'un à l'autre.
+  const load = async (pull, key) => {
+    const { code, fight, ctx } = pull.remote, p5 = TOP.MECHS[key].phase === 'P5';
+    const keys = Object.keys(pull.trios).filter((k) => !pull.trios[k].raw && (k === key || (p5 && TOP.MECHS[k].phase === 'P5')));
     if (!keys.length) return;
-    const first = Math.min(...keys.map((k) => pull.trios[k].at)), end = Math.max(...keys.map((k) => pull.trios[k].to));
     const got = {};
     for (const k of keys) got[k] = await events(code, [fight], pull.trios[k].at, pull.trios[k].to);
-    // Dynamis se suit sur tout le combat. Si le filtre ne rend rien, les trios chargés suffisent presque toujours.
-    let dyn = await events(code, [fight], first, end, { filter: `ability.id = ${DYN}`, light: true });
-    if (!dyn.length) dyn = keys.flatMap((k) => got[k]).filter((e) => abil(e) === DYN);
+    let dyn = [];
+    if (p5) {
+      const first = Math.min(...keys.map((k) => pull.trios[k].at)), end = Math.max(...keys.map((k) => pull.trios[k].to));
+      dyn = await events(code, [fight], first, end, { filter: `ability.id = ${DYN}`, light: true });
+      // Si le filtre ne rend rien, les trios chargés suffisent presque toujours.
+      if (!dyn.length) dyn = keys.flatMap((k) => got[k]).filter((e) => abil(e) === DYN);
+    }
     for (const k of keys) fill(pull, k, got[k], dyn, ctx);
   };
 

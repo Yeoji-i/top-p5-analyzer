@@ -24,22 +24,22 @@
   };
 
   TOP.SCENARIOS = {
-    propre: 'Delta propre',
+    propre: 'P5 Delta propre',
     poings: 'Delta : swap de poings oublié',
     tethers: 'Delta : deux tethers cassés ensemble',
     hello: 'Delta : Hello, Near World mal placé',
-    'sigma-propre': 'Sigma propre',
+    'sigma-propre': 'P5 Sigma propre',
     'sigma-distance': 'Sigma : tether trop court',
     'sigma-tours': 'Sigma : mauvaise tour',
     'sigma-laser': 'Sigma : trop pressé derrière le laser',
-    'omega-propre': 'Omega propre',
+    'omega-propre': 'P5 Omega propre',
     'omega-esquive': 'Omega : seconde esquive ratée',
     'omega-moniteur': 'Omega : mauvais joueur au moniteur',
     'omega-blaster': 'Omega : Blaster trop près',
   };
 
   // Écrit les lignes. stage() choisit l'instant zéro et les déplacements du trio en cours.
-  const writer = (base) => {
+  const writer = (base, until = 540) => {
     const roster = [['Alba', 19], ['Brume', 21], ['Cyan', 24], ['Dune', 40], ['Ecume', 34], ['Fauve', 22], ['Givre', 38], ['Houle', 42]];
     const pid = (i) => `1000000${i + 1}`;
     let T0 = 0, posL, faceOf;
@@ -74,7 +74,7 @@
         const v = (((amt & 0xffff) * 65536) + (big ? 0x4000 + big : 0)).toString(16).toUpperCase();
         line(pid(i), roster[i][0], ['750003', v, ...zero], Math.max(0, hp[i]), posL(i, t), faceOf(i, t), k);
         hp[i] = Math.max(0, hp[i] - amt);
-        if (hp[i] === 0 && dead[i] === null) { dead[i] = T0 + t; push(T0 + t + 0.4, '25', pid(i), roster[i][0], id, n.name); }
+        if (hp[i] === 0 && dead[i] === null) { dead[i] = T0 + t; push(T0 + t + 2.4, '25', pid(i), roster[i][0], id, n.name); }
       });
     };
     const gain = (t, st, name, dur, i, stacks = 0) => push(T0 + t, '26', st, name, dur.toFixed(2), 'E0000000', '', pid(i), roster[i][0], stacks.toString(16).padStart(2, '0').toUpperCase(), max, '');
@@ -131,7 +131,7 @@
     roster.forEach((r, i) => push(-20, '03', pid(i), r[0], jobHex(i), '64', '0000', '00', 'Demo', 0, 0, max, max, 10000, 10000, '', '', '100.00', '110.00', '0.00', '0.00'));
     npc['40000001'] = { name: 'Omega', x: 100, y: 100, h: 0 };
     push(0, '20', '40000001', 'Omega', '7B03', 'Program Loop', '40000001', 'Omega', '3.700', '100.00', '100.00', '0.00', '0.00');
-    [[70, '7B40', 'Firewall'], [200, '7B55', 'Hello, World'], [390, '7B81', 'Wave Cannon'], [500, '7B85', 'unknown_7b85']].forEach(([t, ab, nme]) => push(t, '20', '40000001', 'Omega', ab, nme, '40000001', 'Omega', '4.700', '100.00', '100.00', '0.00', '0.00'));
+    [[70, '7B40', 'Firewall'], [200, '7B45', 'unknown_7b45'], [390, '7B81', 'Wave Cannon'], [500, '7B85', 'unknown_7b85']].filter(([t]) => t < until).forEach(([t, ab, nme]) => push(t, '20', '40000001', 'Omega', ab, nme, '40000001', 'Omega', '4.700', '100.00', '100.00', '0.00', '0.00'));
 
     addNpc(200, '40000010', 'Omega-M', 7633, 15720, { x: 100, y: 100 }, 0);
     for (let i = 0; i < 6; i++) addNpc(200, `4000002${i}`, 'Omega-M', 7695, 9020, { x: 100, y: 100 }, 0);
@@ -520,7 +520,19 @@
     return 62;
   };
 
-  TOP.demoLog = (kind = 'propre', { eyeDeg = 135, base = Date.UTC(2026, 0, 1, 20, 0, 0), ...o } = {}) => {
+  // Les autres phases, dans demo2.js : préfixe du scénario -> fonction
+  TOP.demoKit = { D, dirv, dst, inRect, path, walk };
+  TOP.DEMOS = {};
+  const START = { synergy: 100, hello3: 250, monitors: 360 };
+
+  TOP.demoLog = (kind = 'propre', { eyeDeg, base = Date.UTC(2026, 0, 1, 20, 0, 0), ...o } = {}) => {
+    const name = kind.split('-')[0], other = TOP.DEMOS[name];
+    if (other) {
+      const S = writer(base, START[name]), end = other(S, kind, eyeDeg === undefined ? o : { eyeDeg, ...o });
+      S.raw(end, '33', '800375AC', '40000005', '00', '00', '00', '00');
+      return S.text();
+    }
+    eyeDeg ??= 135;
     const S = writer(base);
     const isOmega = kind.startsWith('omega'), later = isOmega || kind.startsWith('sigma');
     let end = delta(S, later ? 'propre' : kind, eyeDeg);

@@ -26,7 +26,7 @@
 
   const analyze = (pull) => {
     const x0 = TOP.context(pull, 'sigma');
-    const { d, P, ids, at, alive, has, base, hitsOf, inWin, uniq, nm, reached, add, na, roster, helloWorld, finish } = x0;
+    const { d, P, ids, at, alive, has, base, hitsOf, inWin, uniq, nm, reached, add, na, roster, helloWorld, glitchCheck, fellAfter, finish } = x0;
     for (const id of ids) Object.assign(P[id], { prey: false, spot: null, seenAt: null, mark: null, tower: null, arm1: false, arm2: false });
     const first = (abs, a, b) => [...d.casts, ...d.hits].filter((e) => abs.includes(e.ab) && inWin(e, a, b)).sort((p, q) => p.t - q.t)[0];
 
@@ -57,7 +57,6 @@
     d.tethers.forEach((x) => { if (x.k === '00DE' && inWin(x, 0, 12)) link(x.a, x.b); });
     for (const c of LINE) { const l = ids.filter((id) => P[id].color === c); if (l.length === 2) link(...l); }
     const glitch = d.gains.some((g) => g.st === S.MID && inWin(g, 0, 12)) ? 'mid' : d.gains.some((g) => g.st === S.REMOTE && inWin(g, 0, 12)) ? 'remote' : null;
-    const range = glitch === 'mid' ? 'entre 20 et 26 y' : 'au moins 34 y';
 
     const tWave = first([A.WAVE], 15, 30)?.t ?? 22.4;
     const tPush = first([A.PUSH], 24, 40)?.t ?? null;
@@ -81,24 +80,8 @@
 
     roster();
 
-    // 1. Écart de paire : le jeu pose Vulnerability Up tant qu'il n'est pas bon.
-    const glitchCheck = (key, t, title, na0) => {
-      if (!reached(t)) return na(key, na0, title);
-      const both = pairs.filter((q) => q.ids.every((id) => alive(id, t - 0.2)));
-      // Le malus multiplie les dégâts par dix ou plus : s'il a été retiré juste à temps, les coups restent normaux.
-      const blow = (id) => Math.max(-1, ...d.hits.filter((h) => h.tgt === id && h.dmg > 0 && Math.abs(h.t - t) < 0.7).map((h) => h.dmg));
-      const spared = (q) => q.ids.every((id) => blow(id) >= 0 && blow(id) < 250000);
-      const bad = both.filter((q) => q.ids.some((id) => has(id, S.VULN, t - 0.05)) && !spared(q));
-      const gap = (q) => { const [a, b] = q.ids.map((id) => at(id, t)); return a && b ? dist(a, b) : NaN; };
-      // Le jeu a jugé l'écart mauvais : si la mesure dit le contraire, c'est qu'elle est trop vague.
-      const vague = (q) => { const g = gap(q); return q.ids.some((id) => at(id, t)?.est) || (glitch === 'mid' ? g >= 20 && g <= 26 : g >= 34); };
-      if (!bad.length) return add(key, t, title, both.length === 4 ? 'ok' : 'warn', both.length === 4 ? `Quatre paires au bon écart (${both.map((q) => `${gap(q).toFixed(0)} y`).join(', ')}).` : `${both.length} paires complètes sur 4.`);
-      const hurt = bad.flatMap((q) => q.ids);
-      const died = hurt.filter((id) => P[id].deathT !== null && P[id].deathT > t - 0.2 && P[id].deathT < t + 2.5);
-      add(key, t, title, died.length ? 'fail' : 'warn',
-        `${bad.map((q) => `{${q.ids[0]}} et {${q.ids[1]}} ${vague(q) ? `à environ ${gap(q).toFixed(0)} y (position approximative dans le log)` : `à ${gap(q).toFixed(1)} y`}`).join(' ; ')} : il faut ${range}. ${died.length ? `Le malus de dégâts a tué ${nm(died)}.` : 'Ils ont pris les dégâts avec le malus.'}`, hurt);
-    };
-    glitchCheck('glitch', tWave - 0.25, glitch === 'mid' ? 'Mid Glitch' : glitch ? 'Remote Glitch' : 'Glitch', 22.2);
+    // 1. Écart de paire
+    glitchCheck(pairs, glitch, 'glitch', tWave - 0.25, glitch === 'mid' ? 'Mid Glitch' : glitch ? 'Remote Glitch' : 'Glitch', 22.2);
 
     // 2. Wave Cannon et Hyper Pulse : huit attaques, une par joueur.
     const wave = hitsOf([A.WAVE, A.PULSE_S], 15, 30);
@@ -121,8 +104,7 @@
 
     // 3. Discharger
     if (tPush !== null) {
-      const fell = d.deaths.filter((x) => P[x.id] && x.t > tPush && x.t < tPush + 3.2 && !d.hits.some((h) => h.tgt === x.id && h.dmg > 0 && h.t > x.t - 1.5 && h.t <= x.t + 0.1)
-        && !(dist(at(x.id, tPush) || { x: 0, y: 0 }, C) < 5)).map((x) => x.id); // à moins de 5 y du centre, 13 y de recul ne mènent pas au mur
+      const fell = fellAfter(tPush);
       if (fell.length) add('push', tPush, 'Discharger', 'fail', `${nm(fell)} : mort juste après la poussée, sans dégât reçu. Départ trop loin du centre pour 13 y de recul.`, fell);
       else if (reached(tPush + 2)) add('push', tPush, 'Discharger', 'ok', 'Personne projeté dans le mur.');
       else na('push', tPush, 'Discharger');
@@ -168,7 +150,7 @@
       ids.forEach((id, i) => { P[id].mark = good ? seen[i] : P[id].spot !== null ? label(P[id].spot) : null; });
     }
     const plan = (id) => towers.find((w) => w.name === TOWER_OF[towers.length]?.[P[id].mark]) || null;
-    glitchCheck('glitch2', (tTower ?? 34.9) - 0.1, 'Glitch dans les tours', 34.8);
+    glitchCheck(pairs, glitch, 'glitch2', (tTower ?? 34.9) - 0.1, 'Glitch dans les tours', 34.8);
     if (tTower !== null) {
       for (const w of towers) {
         w.in = w.hit || ids.filter((id) => alive(id, tTower - 0.2) && dist(at(id, tTower) || { x: 0, y: 0 }, w) <= 3.2);
@@ -289,13 +271,7 @@
   };
 
   // Le nord passe d'Omega-M à Omega-F entre les deux moitiés.
-  const frameAt = (r, t) => {
-    if (!r.F || !r.F2) return r.F || r.F2;
-    if (t <= 36) return r.F;
-    if (t >= 38) return r.F2;
-    const h = ang(r.F.eye);
-    return frame(dir(h + norm(ang(r.F2.eye) - h) * (t - 36) / 2));
-  };
+  const frameAt = (r, t) => (r.F && r.F2 ? TOP.turn(r.F, r.F2, (t - 36) / 2) : r.F || r.F2);
 
   const under = (r, t, { hot, circle, ray, cone, COL }) => {
     // Tours

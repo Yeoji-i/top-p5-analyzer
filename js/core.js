@@ -1,4 +1,4 @@
-// Tronc commun aux trios de P5 : lecture des lignes capturées, joueurs, Hello, World, verdict.
+// Tronc commun aux mécaniques : lecture des lignes capturées, joueurs, formes des clones, Hello, World de P5, verdict.
 // Angles en convention FFXIV : 0 = sud, +90° = est.
 (() => {
   const { A, S, C } = TOP;
@@ -32,6 +32,40 @@
     return role;
   };
 
+  // Repère dont le nord est en h (cap FFXIV), et passage progressif d'un repère à l'autre.
+  TOP.facing = (h) => frame(dir(h));
+  TOP.turn = (a, b, k) => { const h = ang(a.eye); return frame(dir(h + norm(ang(b.eye) - h) * Math.max(0, Math.min(1, k)))); };
+  // Repère fixe : nord de l'arène en haut
+  TOP.NORTH = frame({ x: 0, y: -1 });
+
+  // Attaques des clones d'Omega-M et d'Omega-F, communes à la P2 et à la P5
+  const SHAPES = {
+    [A.STRENGTH]: { who: 'M', weapon: 'bouclier' }, [A.BLADEWORK]: { who: 'M', weapon: 'épée' },
+    [A.STEEL]: { who: 'F', weapon: 'lames' }, [A.BLIZZARD]: { who: 'F', weapon: 'bâton' },
+  };
+  TOP.arms = {
+    SHAPES,
+    HITS: [A.STRENGTH, A.BLADEWORK, A.STEEL, A.STEEL_L, A.STEEL_R, A.BLIZZARD],
+    // Le point p est-il touché par cette attaque ?
+    inside: (c, p) => {
+      const v = sub(p, c), f = dir(c.h), front = dot(v, f), side = Math.abs(v.x * f.y - v.y * f.x), r = Math.hypot(v.x, v.y);
+      if (c.ab === A.STRENGTH) return r > 10;
+      if (c.ab === A.BLADEWORK) return r < 10;
+      if (c.ab === A.STEEL) return side > 4;
+      if (c.ab === A.BLIZZARD) return side < 5 || Math.abs(front) < 5;
+      return Math.abs(norm(ang(v) - c.h)) < 60 * D; // Diffuse Wave Cannon
+    },
+    draw: (z, live, { g, s, pt, circle, ray, cone }) => {
+      const col = z.ab === A.DIFFUSE ? '255,181,71' : SHAPES[z.ab].who === 'M' ? '100,173,255' : '180,120,255', fill = `rgba(${col},${live ? 0.4 : 0.17})`;
+      if (z.ab === A.DIFFUSE) cone(z, z.h, 60 * D, 60, fill);
+      else if (z.ab === A.BLADEWORK) circle(z, 10, fill);
+      else if (z.ab === A.STRENGTH) { const [x, y] = pt(z); g.beginPath(); g.arc(x, y, 40 * s, 0, 2 * Math.PI); g.closePath(); g.moveTo(x + 10 * s, y); g.arc(x, y, 10 * s, 0, 2 * Math.PI); g.closePath(); g.fillStyle = fill; g.fill('evenodd'); }
+      else if (z.ab === A.STEEL) for (const b of [90 * D, -90 * D]) { const v = dir(z.h + b); ray({ x: z.x + 4 * v.x, y: z.y + 4 * v.y }, z.h + b, 40, 40, fill); }
+      else for (let k = 0; k < 4; k++) ray(z, z.h + k * 90 * D, 5, 60, fill);
+    },
+    label: (z, { text, pt }) => { if (SHAPES[z.ab]) text(`${SHAPES[z.ab].who} ${SHAPES[z.ab].weapon}`, ...pt(z), '#fff', 12); },
+  };
+
   const HIT = new Set([1, 2, 3, 5, 6, 7, 0x33]);
   const readEffects = (f) => {
     let hit = false, dmg = 0;
@@ -47,7 +81,7 @@
 
   function collect(pull, cap, castId) {
     const d = { pos: {}, hp: {}, npcs: { ...cap.npcs }, casts: [], hits: [], gains: [], losses: [],
-                tethers: [], icons: [], deaths: [], spawns: [], signs: {}, jobs: { ...pull.players } };
+                tethers: [], icons: [], deaths: [], spawns: [], signs: {}, gone: {}, jobs: { ...pull.players } };
     const lines = cap.raw.map((l) => l.split('|'));
     const ev = lines.find((f) => (f[0] === '21' || f[0] === '22') && f[4] === castId);
     const t0 = ev ? TOP.time(ev[1]) : cap.cast + 5000;
@@ -98,7 +132,8 @@
           break;
         }
         case '24': life(id, t, num(f[7]), num(f[8])); place(id, t, num(f[13]), num(f[14]), num(f[16])); break;
-        case '25': if (id[0] === '1') d.deaths.push({ t, id }); break;
+        case '25': if (id[0] === '1') d.deaths.push({ t, id }); else d.gone[id] ??= t; break;
+        case '04': d.gone[id] ??= t; break;
         case '26': d.gains.push({ t, st: f[2], id: f[7], dur: +f[4], stacks: parseInt(f[9], 16) || 0 }); break;
         case '30': d.losses.push({ t, st: f[2], id: f[7] }); break;
         case '29': TOP.trackSign(f, held); sign(t); break;
@@ -124,7 +159,12 @@
         case '270': case '271': place(id, t, num(f[6]), num(f[7]), num(f[3])); break;
       }
     }
-    for (const list of Object.values(d.pos)) list.sort((a, b) => a.t - b.t);
+    for (const list of [...Object.values(d.pos), ...Object.values(d.hp)]) list.sort((a, b) => a.t - b.t);
+    // ACT écrit la mort deux secondes après le passage des PV à zéro : on la ramène au moment où ils tombent.
+    for (const x of d.deaths) {
+      const l = d.hp[x.id] || [], up = l.findLastIndex((e) => e.t <= x.t && e.hp > 0), z = l[up + 1];
+      if (z && z.hp === 0 && z.t < x.t && x.t - z.t < 2.6) x.t = z.t;
+    }
     d.end = (Math.min(pull.end ?? pull.last, cap.until ?? Infinity) - t0) / 1000;
     d.t0 = t0;
     return d;
@@ -141,7 +181,7 @@
     if (step) return { ...a, est: false };
     const k = (t - a.t) / (b.t - a.t || 1);
     const h = Number.isFinite(a.h) && Number.isFinite(b.h) ? a.h + norm(b.h - a.h) * k : a.h;
-    return { t, x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, h, est: b.t - a.t > 1.5 };
+    return { t, x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, h, est: b.t - a.t > 1.5 && t - a.t > 0.3 && b.t - t > 0.3 };
   };
   TOP.posAt = posAt;
 
@@ -149,7 +189,7 @@
   const fmt = (t) => `${t < 0 ? '-' : '+'}${Math.abs(t).toFixed(1)} s`;
   TOP.fmt = fmt;
 
-  // Contexte d'analyse d'un trio. key : 'delta', 'sigma'…
+  // Contexte d'analyse d'une mécanique. key : 'delta', 'sigma'…
   TOP.context = (pull, key) => {
     const cap = pull.trios[key];
     const d = collect(pull, cap, TOP.MECHS[key].cast);
@@ -209,18 +249,19 @@
     const hitsOf = (abs, a = -5, b = 99) => d.hits.filter((h) => abs.includes(h.ab) && P[h.tgt] && h.hit && inWin(h, a, b));
 
     const checks = [];
-    const add = (id, t, title, status, detail, players = []) => checks.push({ id, t, title, status, detail, players });
+    const add = (id, t, title, status, detail, players = []) => { const c = { id, t, title, status, detail, players }; checks.push(c); return c; };
     const na = (id, t, title) => add(id, t, title, 'na', 'Le pull s’est arrêté avant.');
 
-    const roster = () => {
-      const dead = ids.filter((id) => !alive(id, 3));
+    const roster = (t = 3) => {
+      t = Math.min(t, d.end);
+      const dead = ids.filter((id) => !alive(id, t));
       const name = TOP.MECHS[key].name;
       if (ids.length < 8) add('roster', 0, 'Départ', 'warn', `${ids.length} joueurs vus sur 8 : le log est incomplet ou le groupe l’était.`);
       else if (dead.length) add('roster', 0, 'Départ', 'fail', `${nm(dead)} à terre au début ${/^[AEIO]/.test(name) ? 'd’' : 'de '}${name}.`, dead);
       else add('roster', 0, 'Départ', 'ok', `Huit joueurs en vie au début ${/^[AEIO]/.test(name) ? 'd’' : 'de '}${name}.`);
     };
 
-    // Hello, World. extra(chaînes) peut ajouter des remarques propres au trio.
+    // Hello, World de P5. extra(chaînes) peut ajouter des remarques propres au trio.
     const helloWorld = (a, b, tRef, extra, { id: cid = 'hw', title = 'Hello, World' } = {}) => {
       const jumps = d.hits.filter((h) => [A.NEAR1, A.NEAR2, A.FAR1, A.FAR2].includes(h.ab) && inWin(h, a, b) && P[h.tgt]);
       const chain = (first, next) => {
@@ -263,7 +304,30 @@
       return { near, far };
     };
 
-    const finish = (tDone) => {
+    // Party Synergy : le jeu pose Vulnerability Up tant que l'écart d'une paire n'est pas bon.
+    const glitchCheck = (pairs, glitch, cid, t, title, na0) => {
+      if (!reached(t)) return na(cid, na0, title);
+      const both = pairs.filter((q) => q.ids.every((id) => alive(id, t - 0.2)));
+      // Le malus multiplie les dégâts par dix ou plus : s'il a été retiré juste à temps, les coups restent normaux.
+      const blow = (id) => Math.max(-1, ...d.hits.filter((h) => h.tgt === id && h.dmg > 0 && Math.abs(h.t - t) < 0.7).map((h) => h.dmg));
+      const spared = (q) => q.ids.every((id) => blow(id) >= 0 && blow(id) < 250000);
+      const bad = both.filter((q) => q.ids.some((id) => has(id, S.VULN, t - 0.05)) && !spared(q));
+      const gap = (q) => { const [a, b] = q.ids.map((id) => at(id, t)); return a && b ? dist(a, b) : NaN; };
+      // Le jeu a jugé l'écart mauvais : si la mesure dit le contraire, c'est qu'elle est trop vague.
+      const vague = (q) => { const g = gap(q); return q.ids.some((id) => at(id, t)?.est) || (glitch === 'mid' ? g >= 20 && g <= 26 : g >= 34); };
+      if (!bad.length) return add(cid, t, title, both.length === 4 ? 'ok' : 'warn', both.length === 4 ? `Quatre paires au bon écart (${both.map((q) => `${gap(q).toFixed(0)} y`).join(', ')}).` : `${both.length} paire${both.length > 1 ? 's' : ''} complète${both.length > 1 ? 's' : ''} sur 4.`);
+      const hurt = bad.flatMap((q) => q.ids);
+      const died = hurt.filter((id) => P[id].deathT !== null && P[id].deathT > t - 0.2 && P[id].deathT < t + 2.5);
+      return add(cid, t, title, died.length ? 'fail' : 'warn',
+        `${bad.map((q) => `{${q.ids[0]}} et {${q.ids[1]}} ${vague(q) ? `à environ ${gap(q).toFixed(0)} y (position approximative dans le log)` : `à ${gap(q).toFixed(1)} y`}`).join(' ; ')} : il faut ${glitch === 'mid' ? 'entre 20 et 26 y' : 'au moins 34 y'}. ${died.length ? `Le malus de dégâts a tué ${nm(died)}.` : 'Ils ont pris les dégâts avec le malus.'}`, hurt);
+    };
+
+    // Joueurs morts juste après un recul, sans dégât reçu : ils ont touché le mur.
+    const fellAfter = (t) => d.deaths.filter((x) => P[x.id] && x.t > t && x.t < t + 3.2 && !d.hits.some((h) => h.tgt === x.id && h.dmg > 0 && h.t > x.t - 1.5 && h.t <= x.t + 0.1)
+      && !(dist(at(x.id, t) || { x: 0, y: 0 }, C) < 5)).map((x) => x.id); // à moins de 5 y du centre, 13 y de recul ne mènent pas au mur
+
+    // planned(mort) : vrai si la mort fait partie de la strat, elle ne compte alors pas comme une erreur.
+    const finish = (tDone, { planned = () => false } = {}) => {
       const name = TOP.MECHS[key].name;
       const deaths = d.deaths.filter((x) => P[x.id] && x.t > -5 && x.t < TOP.MECHS[key].end + 6).map((x) => {
         const h = d.hits.filter((q) => q.tgt === x.id && q.hit && q.t <= x.t + 0.1 && q.t > x.t - 6).at(-1);
@@ -271,16 +335,17 @@
       });
       checks.sort((a, b) => a.t - b.t);
       const fail = checks.find((c) => c.status === 'fail'), warn = checks.find((c) => c.status === 'warn');
-      const done = reached(tDone);
+      const done = reached(tDone), first = deaths.find((x) => x.t > 0 && !planned(x));
       let verdict;
-      if (fail) verdict = { status: 'fail', title: `Première erreur : ${fail.title}`, t: fail.t, detail: fail.detail };
-      else if (deaths[0]) verdict = { status: 'fail', title: 'Une mort, sans erreur de mécanique détectée', t: deaths[0].t, detail: deaths[0].by === NO_CAUSE ? `{${deaths[0].id}} meurt sans dégât reçu juste avant : contact avec le mur, ou arrêt volontaire.` : `{${deaths[0].id}} meurt sur ${deaths[0].by} : regarder les PV et la mitigation.` };
+      if (d.end < 3) verdict = { status: 'warn', title: `Pull arrêté au début de ${name}`, t: Math.min(0, d.end), detail: 'Le pull s’arrête avant la première étape : rien à vérifier ici.' };
+      else if (fail) verdict = { status: 'fail', title: `Première erreur : ${fail.title}`, t: fail.t, detail: fail.detail + (first && first.t < fail.t - 2.5 ? ` Avant cela, {${first.id}} est mort à ${fmt(first.t)} (${first.by}).` : '') };
+      else if (first) verdict = { status: 'fail', title: 'Une mort, sans erreur de mécanique détectée', t: first.t, detail: first.by === NO_CAUSE ? `{${first.id}} meurt sans dégât reçu juste avant : contact avec le mur, ou arrêt volontaire.` : `{${first.id}} meurt sur ${first.by} : regarder les PV et la mitigation.` };
       else if (!done) verdict = { status: 'warn', title: `Pull arrêté pendant ${name}`, t: d.end, detail: 'Aucune erreur relevée avant l’arrêt.' };
       else if (warn) verdict = { status: 'warn', title: `${name} passé, à surveiller : ${warn.title}`, t: warn.t, detail: warn.detail };
-      else verdict = { status: 'ok', title: `${name} propre`, t: tDone, detail: 'Toutes les étapes sont validées.' };
+      else verdict = { status: 'ok', title: `${name} propre${/s$/.test(name) ? 's' : ''}`, t: tDone, detail: 'Toutes les étapes sont validées.' };
       return { checks, deaths, verdict, done };
     };
 
-    return { key, d, P, ids, at, alive, signAt, signed: ids.some((id) => P[id].signs.length), has, base, npcAt, hitsOf, inWin, uniq, nm, reached, add, na, roster, helloWorld, finish, marks: cap.marks, end: d.end };
+    return { key, d, P, ids, at, alive, signAt, signed: ids.some((id) => P[id].signs.length), has, base, npcAt, hitsOf, inWin, uniq, nm, reached, add, na, roster, helloWorld, glitchCheck, fellAfter, finish, checks, near: [], far: [], pairs: [], F: null, marks: cap.marks, end: d.end };
   };
 })();

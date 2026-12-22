@@ -86,7 +86,8 @@ canvas { display: block; width: 100%; aspect-ratio: 1; }
 .who { font-weight: 600; white-space: nowrap; color: var(--text); }
 .who.green { color: var(--green); } .who.blue { color: var(--blue); }
 .who.circle { color: #ff9068; } .who.cross { color: #64adff; } .who.triangle { color: #57cf8c; } .who.square, .who.two { color: #e08bd8; } .who.one { color: #64adff; }
-.tabs { display: flex; gap: 8px; margin-bottom: 12px; } .tabs[hidden] { display: none; }
+.who.tank { color: #64adff; } .who.heal { color: #57cf8c; } .who.dps { color: #ff9068; }
+.tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; } .tabs[hidden] { display: none; }
 .tabs button[aria-pressed=true] { border-color: var(--accent); color: var(--accent); }
 
 .table { overflow-x: auto; margin-top: 22px; }

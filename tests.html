@@ -1,6 +1,6 @@
-<!doctype html><html lang="fr"><meta charset="utf-8"><title>Tests TOP P5</title>
+<!doctype html><html lang="fr"><meta charset="utf-8"><title>Tests TOP</title>
 <body style="font:15px monospace;background:#10151b;color:#e6ebef"><pre id="o"></pre>
-<script src="js/data.js"></script><script src="js/parser.js"></script><script src="js/core.js"></script><script src="js/delta.js"></script><script src="js/sigma.js"></script><script src="js/omega.js"></script><script src="js/fflogs.js"></script><script src="js/demo.js"></script>
+<script src="js/data.js"></script><script src="js/parser.js"></script><script src="js/core.js"></script><script src="js/synergy.js"></script><script src="js/hello3.js"></script><script src="js/monitors.js"></script><script src="js/delta.js"></script><script src="js/sigma.js"></script><script src="js/omega.js"></script><script src="js/p6.js"></script><script src="js/fflogs.js"></script><script src="js/demo.js"></script><script src="js/demo2.js"></script>
 <script>
 const out = []; let ko = 0;
 const ok = (n, c) => { if (!c) ko++; out.push(`${c ? 'ok  ' : 'KO  '} ${n}`); };
@@ -52,7 +52,7 @@ const omegaNear = (r, i, t) => { const e = TOP.MECHS.omega.expected(r, i, t); re
 for (const o of [{}, { frontFirst: true, sets: [[-45, true, true], [45, false, false]], monDeg: -90, beetleDeg: 90 }, { sets: [[-135, false, false], [-45, true, true]], beetleDeg: 0 }, { frontFirst: true, sets: [[45, false, true], [135, true, false]], monDeg: -90, beetleDeg: -90 }]) {
   const n = `omega ${JSON.stringify(o)}`;
   let [p, r] = run('omega-propre', o);
-  ok(`${n} : trois trios dans le même pull`, p.pulls.length === 1 && Object.keys(TOP.MECHS).every((k) => p.pulls[0].trios[k].done && TOP.MECHS[k].analyze(p.pulls[0]).verdict.status === 'ok'));
+  ok(`${n} : trois trios dans le même pull`, p.pulls.length === 1 && ['delta', 'sigma', 'omega'].every((k) => p.pulls[0].trios[k].done && TOP.MECHS[k].analyze(p.pulls[0]).verdict.status === 'ok'));
   ok(`${n} : tout est validé`, r.checks.length === 8 && Object.values(st(r)).every((s) => s === 'ok'));
   const off = [17, 22.5, 34, 50].filter((t) => !r.ids.every((i) => omegaNear(r, i, t)));
   ok(`${n} : placement attendu à moins de 2 y${off.length ? ` (raté à ${off})` : ''}`, !off.length);
@@ -62,6 +62,53 @@ for (const o of [{}, { frontFirst: true, sets: [[-45, true, true], [45, false, f
   ok(`moniteur ${n} : cause trouvée`, r.verdict.status === 'warn' && r.verdict.title.includes('Moniteurs') && st(r).dynamis === 'warn');
   [, r] = run('omega-blaster', o);
   ok(`blaster ${n} : cause trouvée`, r.verdict.title.includes('Blaster') && r.checks.find((c) => c.id === 'blast').players.sort().join() === '10000001,10000008');
+}
+// --- P2, P3 et P6 : le scénario propre est validé et proche de la strat, chaque erreur simulée est retrouvée. ---
+const far = (r, t, d = 2) => r.ids.filter((i) => { const e = TOP.MECHS[r.key].expected(r, i, t); return !e || TOP.geo.dist(e, r.at(i, t)) >= d; }).length;
+const clean = (n, r, count, times) => {
+  const bad = r.checks.filter((c) => c.status !== 'ok').map((c) => `${c.title} : ${c.detail}`);
+  ok(`${n} : tout est validé${bad.length ? ` (${bad.join(' / ')})` : ''}`, r.checks.length === count && !bad.length && r.verdict.status === 'ok');
+  const off = times.map((t) => [t, far(r, t)]).filter(([, n]) => n);
+  ok(`${n} : placement attendu à moins de 2 y${off.length ? ` (raté : ${off.map(([t, n]) => `${n} à ${t}`)})` : ''}`, !off.length);
+};
+const fails = (n, r, title, jobs, text = /./) => ok(`${n} : cause trouvée${r.verdict.title.includes(title) ? '' : ` (${r.verdict.title} : ${r.verdict.detail})`}`, r.verdict.title.includes(title) && text.test(r.verdict.detail) && jobs.every((j) => r.ids.some((i) => r.P[i].job === j && r.verdict.detail.includes(`{${i}}`))));
+for (const o of [{}, { glitch: 'mid', eyeDeg: -90, northDeg: 45 }, { same: true, eyeDeg: 180, northDeg: -135 }, { glitch: 'mid', same: true, eyeDeg: 0, northDeg: 180 }]) {
+  const n = `synergy ${JSON.stringify(o)}`, [p, r] = run('synergy-propre', o), S = TOP.MECHS.synergy;
+  ok(`${n} : un pull, une mécanique`, p.pulls.length === 1 && Object.keys(p.pulls[0].trios).join() === 'synergy' && TOP.PHASES[p.pulls[0].rank][0] === 'P2 Party Synergy');
+  clean(n, r, 9, [15, 16.8, 23, 27.5, 28.4]);
+  const col = (i, k) => S.columns[k][1](r.P[i], r, (q) => q.job);
+  ok(`${n} : forme et partenaire de chacun`, r.ids.map((i) => `${r.P[i].job} ${col(i, 0)} ${col(i, 1)}`).join() === 'PLD ✕ Croix WAR,WAR ✕ Croix PLD,WHM □ Carré SGE,SGE □ Carré WHM,SAM ○ Rond DRG,DRG ○ Rond SAM,DNC △ Triangle PCT,PCT △ Triangle DNC');
+  ok(`${n} : forme dessinée dès son apparition`, r.ids.every((i) => !S.shape(r, r.P[i], 2) && S.shape(r, r.P[i], 5) === r.P[i].color));
+  fails(`${n} clones`, run('synergy-clones', o)[1], 'Clones', ['DNC']);
+  if (o.glitch !== 'mid') fails(`${n} distance`, run('synergy-distance', o)[1], 'Remote Glitch', ['DRG', 'SAM'], /34 y/);
+  fails(`${n} partage`, run('synergy-partage', o)[1], 'Spotlight', ['SAM', 'DRG'], /échangent/);
+}
+for (const o of [{}, { rot: 45, blueDefam: true }]) {
+  const n = `hello3 ${JSON.stringify(o)}`, [, r] = run('hello3-propre', o);
+  clean(n, r, 9, [24, 27.5, 45, 48.4, 66, 69.5, 87.2]);
+  ok(`${n} : chacun passe par les quatre rôles`, r.ids.every((i) => [...r.P[i].roles].sort().join() === 'def,loc,rem,stk'));
+  fails(`${n} rot`, run('hello3-rot', o)[1], 'Rots 1', ['WHM'], /tour suivante/);
+  fails(`${n} tard`, run('hello3-tard', o)[1], 'Rots 2', ['WHM'], /5\.\d s après les tours 1/);
+  fails(`${n} defamation`, run('hello3-defamation', o)[1], 'Tours 2', ['PLD'], /Defamation/);
+}
+for (const o of [{}, { west: true }]) {
+  const n = `monitors ${JSON.stringify(o)}`, [, r] = run('monitors-propre', o);
+  clean(n, r, 2, [18, 21.5]);
+  ok(`${n} : porteurs trouvés`, r.holders.map((i) => r.P[i].job + r.P[i].monitor).sort().join() === 'PCTR,PLDL,WARR');
+  fails(`${n} sens`, run('monitors-sens', o)[1], 'Moniteurs', [], /deux moniteurs/);
+}
+{
+  const [p] = run('magic-propre', {}), pull = p.pulls[0], P6 = Object.keys(TOP.MECHS).filter((k) => TOP.MECHS[k].phase === 'P6');
+  ok('p6 : six blocs ouverts dans l’ordre', Object.keys(pull.trios).join() === P6.join() && P6.length === 6);
+  const plan = { arrow1: [6, []], cannon1: [6, [19, 21.2, 23.2, 29.4]], arrow2: [5, [9.3, 11.3, 13.2, 19.4]], cannon2: [5, []], meteor: [6, [5, 6.2, 11, 12.2]], magic: [4, []] };
+  for (const k of P6) clean(`p6 ${TOP.MECHS[k].name}`, TOP.MECHS[k].analyze(pull), ...plan[k]);
+  const m = TOP.MECHS.magic.analyze(pull), c = TOP.MECHS.meteor.analyze(pull);
+  ok('p6 : la mort du tank au limit break est prévue', m.deaths.length === 1 && m.P[m.deaths[0].id].job === 'PLD' && m.verdict.status === 'ok');
+  ok('p6 : six comètes placées', c.rocks.length === 6 && c.rocks.every((q) => q.b > q.a && q.b < 15.5));
+  fails('p6 ligne', run('arrow1-ligne', {})[1], 'Cosmo Arrow', ['DRG']);
+  fails('p6 charge', run('cannon1-charge', {})[1], 'charge', ['SAM'], /tank/);
+  fails('p6 spread', run('meteor-spread', {})[1], 'Spreads 1', ['SAM', 'WHM'], /plus de 5/);
+  fails('p6 limit break', run('magic-lb', {})[1], 'Magic Number 2', ['WAR'], /Aucun limit break/);
 }
 // --- FFLogs : un log simulé est traduit en événements FFLogs, avec les manques constatés sur un vrai rapport :
 // pas d'apparition d'acteurs, pas de position au début des casts, tours tirées depuis le centre, tethers cassés sans perte de statut,
@@ -92,7 +139,7 @@ const toFflogs = (log) => {
       case '30': if (f[2] === TOP.S.GREEN || f[2] === TOP.S.BLUE) break; events.push({ ...e, type: 'removedebuff', sourceID: actor(f[5]), targetID: actor(f[7]), abilityGameID: 1000000 + parseInt(f[2], 16) }); break;
       case '27': events.push({ ...e, type: 'headmarker', sourceID: actor(f[2]), targetID: -1, markerID: parseInt(f[6], 16) }); break;
       case '35': events.push({ ...e, type: 'tether', sourceID: actor(f[2]), targetID: actor(f[4]), tetherID: parseInt(f[8], 16) }); break;
-      case '25': events.push({ ...e, type: 'death', sourceID: -1, targetID: actor(f[2]) }); break;
+      case '25': events.push({ ...e, timestamp: e.timestamp - 2000, type: 'death', sourceID: -1, targetID: actor(f[2]) }); break;
       case '24': case '37': case '39': { // des soins du groupe donnent les PV et les positions
         const r = f[0] === '39' ? res(f, 4, 10) : f[0] === '37' ? res(f, 5, 11) : res(f, 7, 13);
         if (r && f[2][0] === '1') events.push({ ...e, type: 'heal', sourceID: actor(f[2]), targetID: actor(f[2]), abilityGameID: 1, targetResources: r });
@@ -117,7 +164,7 @@ for (const k of Object.keys(TOP.SCENARIOS)) {
   ok(`fflogs ${k} : mêmes verdicts que le log ACT${diff.length ? ` (écart : ${diff})` : ''}`, !diff.length && b.verdict.title === a.verdict.title && b.deaths.length === a.deaths.length);
   const who = (r) => r.ids.map((i) => `${r.P[i].job}${r.P[i].hw}${r.P[i].before}${r.P[i].dynamis}${st(r).towers === 'ok' ? r.P[i].tower : ''}`).sort().join();
   ok(`fflogs ${k} : mêmes joueurs, debuffs, tours et stacks`, b.ids.length === 8 && who(a) === who(b));
-  ok(`fflogs ${k} : trios trouvés`, Object.values(p.trios).every((t) => t.raw.length > 50));
+  ok(`fflogs ${k} : trios trouvés`, Object.keys(p.trios).length > 0 && Object.values(p.trios).every((t) => t.raw.length > 30));
 }
 {
   const r = viaFflogs('sigma-tours', {})[1];

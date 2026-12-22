@@ -87,37 +87,44 @@
     app.handle = null; $('#live').checked = false; $('#refresh').hidden = $('#liveWrap').hidden = true;
     app.parser = { pulls }; app.name = `FFLogs « ${title} »`; app.pull = null; app.cache.clear();
     const asked = ref.fight === 'last' ? pulls.at(-1) : pulls.find((p) => p.n === ref.fight);
-    if (asked && ready(asked)) { refreshList(false); return open(asked); }
+    if (asked && ready(asked)) { if (!shown().includes(asked)) $('#reach').value = ''; refreshList(false); return open(asked); }
     refreshList(true);
-    if (asked) showEmpty(`Le pull ${asked.n} n’atteint pas Delta`, `Il s’arrête en ${TOP.PHASES[asked.rank][0]}. Choisis un autre pull dans la liste.`);
+    if (asked) showEmpty(`Le pull ${asked.n} n’atteint pas Party Synergy`, `Il s’arrête en ${TOP.PHASES[asked.rank][0]}. Choisis un autre pull dans la liste.`);
     else if (ref.fight && pulls.length) $('#source').textContent += ` Le pull ${ref.fight} du lien n’est pas un pull de TOP.`;
   }
   app.showReport = showReport;
 
   // --- Liste des pulls ---
   const M = TOP.MECHS;
-  const trios = (p) => Object.keys(M).filter((k) => p.trios[k]);
+  const PHASE = [...new Set(Object.values(M).map((m) => m.phase))];
+  // Une mécanique coupée pendant son cast n'a rien à montrer, sauf si le pull n'a qu'elle.
+  const lasted = (p, k) => !p.trios[k].done || (p.trios[k].until ?? p.end ?? p.last) - p.trios[k].cast > 8000;
+  const trios = (p) => { const all = Object.keys(M).filter((k) => p.trios[k]), l = all.filter((k) => lasted(p, k)); return l.length ? l : all; };
   const done = (p) => trios(p).filter((k) => p.trios[k].done);
   const ready = (p) => done(p).length > 0;
-  const loaded = (p) => done(p).every((k) => p.trios[k].raw); // un pull FFLogs se charge à l'ouverture
+  const loaded = (p, k) => !!p.trios[k].raw; // un pull FFLogs se charge mécanique par mécanique, à l'ouverture
   const analysis = (p, key) => {
     if (!app.cache.has(p)) app.cache.set(p, {});
     return app.cache.get(p)[key] ??= M[key].analyze(p);
   };
+  const seen = (k) => (app.parser?.pulls || []).filter((p) => p.trios[k]).length;
+  // Filtre de la liste : « any » pour toute mécanique analysée, le nom d'une mécanique, ou vide pour tous les pulls
+  const wanted = () => { const k = $('#reach').value; return M[k] && seen(k) ? k : null; };
+  function shown() {
+    const all = app.parser?.pulls || [], min = (+$('#minLen').value || 0) * 60000, want = wanted(), any = $('#reach').value !== '' && all.some(ready);
+    return all.filter((p) => (want ? p.trios[want] : !any || trios(p).length) && (p.end ?? p.last) - p.start >= min);
+  }
+  const target = (p) => { const k = wanted(); return k && p.trios[k]?.done ? k : done(p).at(-1); };
   function refreshList(pick) {
-    const all = app.parser?.pulls || [];
-    const min = (+$('#minLen').value || 0) * 60000;
-    const seen = (k) => all.filter((p) => p.trios[k]).length;
-    const want = $('#reach').value, only = want && seen(want) > 0;
-    const list = all.filter((p) => (!only || p.trios[want]) && (p.end ?? p.last) - p.start >= min);
+    const all = app.parser?.pulls || [], list = shown();
     const best = all.reduce((m, p) => Math.max(m, p.rank), 0);
     $('#source').textContent = !app.parser ? '' : !all.length ? `${app.name} : aucun pull de TOP.`
-      : `${app.name} : ${all.length} pull${all.length > 1 ? 's' : ''}, ${Object.keys(M).map((k) => `${seen(k)} avec ${M[k].name}`).join(', ')}, progression max. ${TOP.PHASES[best][0]}.`;
+      : `${app.name} : ${all.length} pull${all.length > 1 ? 's' : ''}, ${PHASE.map((f) => `${all.filter((p) => Object.keys(M).some((k) => M[k].phase === f && p.trios[k])).length} avec ${f}`).join(', ')}, progression max. ${TOP.PHASES[best][0]}.`;
     $('#pulls').replaceChildren(...list.map((p) => {
       const ok = ready(p);
-      const key = done(p).at(-1), live = trios(p).at(-1);
-      const st = ok && loaded(p) ? analysis(p, key).verdict : null;
-      const label = !live ? TOP.PHASES[p.rank][0] : ok && !st ? `${M[live].name}, à charger` : !ok ? `${M[live].name} en cours…` : st.status === 'ok' ? st.title : `${M[key].name} : ${st.title.replace('Première erreur : ', '')}`;
+      const key = target(p), live = ok ? key : trios(p).at(-1);
+      const st = ok && loaded(p, key) ? analysis(p, key).verdict : null;
+      const label = !live ? TOP.PHASES[p.rank][0] : ok && !st ? `${M[live].phase} ${M[live].name}, à charger` : !ok ? `${M[live].phase} ${M[live].name} en cours…` : st.status === 'ok' || / (de|pendant) /.test(st.title) ? `${M[key].phase} ${st.title}` : `${M[key].phase} ${M[key].name} : ${st.title.replace('Première erreur : ', '')}`;
       const b = el('button', { disabled: !ok, title: new Date(p.start).toLocaleTimeString('fr', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit' }) },
         el('span', { className: 'n', textContent: p.n }), el('span', { className: st?.status || '', textContent: label }), el('span', { className: 'len', textContent: clock((p.end ?? p.last) - p.start) }));
       b.setAttribute('aria-current', p === app.pull);
@@ -129,11 +136,13 @@
       if (last) return open(last);
       const web = !app.parser.feed;
       if (!all.length) showEmpty(web ? 'Aucun pull de TOP dans ce rapport' : 'Aucun pull de TOP dans ce log', web ? 'Vérifie le lien : le rapport doit contenir The Omega Protocol (Ultimate).' : 'Vérifie la date du fichier : ACT crée un log par jour.');
-      else showEmpty(`Pas encore de P5 dans ce ${web ? 'rapport' : 'log'}`, `${all.length} pulls de TOP lus, le plus loin s’arrête en ${TOP.PHASES[best][0]}. En attendant, les pulls simulés du menu en haut montrent ce que donnera l’analyse.`);
+      else showEmpty(`Aucune mécanique analysée dans ce ${web ? 'rapport' : 'log'}`, `${all.length} pulls de TOP lus, le plus loin s’arrête en ${TOP.PHASES[best][0]}. En attendant, les pulls simulés du menu en haut montrent ce que donnera l’analyse.`);
     }
   }
-  $('#reach').append(...Object.entries(M).map(([k, m]) => el('option', { value: k, textContent: `${m.name} atteint` })), el('option', { value: '', textContent: 'Tous' }));
-  $('#reach').onchange = $('#minLen').oninput = () => refreshList(false);
+  $('#reach').append(el('option', { value: 'any', textContent: 'P2 et plus loin' }), ...PHASE.map((f) => el('optgroup', { label: f }, ...Object.entries(M).filter(([, m]) => m.phase === f).map(([k, m]) => el('option', { value: k, textContent: m.name })))), el('option', { value: '', textContent: 'Tous les pulls' }));
+  $('#minLen').oninput = () => refreshList(false);
+  // Choisir une mécanique filtre la liste et ouvre son onglet dans le pull affiché.
+  $('#reach').onchange = () => { const k = wanted(); refreshList(false); if (k && app.pull?.trios[k]?.done && app.key !== k) open(app.pull, k); };
 
   function showEmpty(title, body) {
     stop(); app.pull = null;
@@ -141,30 +150,31 @@
   }
 
   // --- Vue d'un pull ---
+  const m6 = (r) => M[r.key].phase === 'P6';
   const short = (p) => opts.names ? p.name.split(' ')[0] : p.job;
   function rich(r, s) {
     const box = document.createDocumentFragment();
     s.split(/(\{[0-9A-F]+\})/).forEach((part) => {
       const p = part[0] === '{' && r.P[part.slice(1, -1)];
-      box.append(p ? el('span', { className: `who ${p.color || ''}`, textContent: short(p) }) : part);
+      box.append(p ? el('span', { className: `who ${p.color || (m6(r) ? p.role : '')}`, textContent: short(p) }) : part);
     });
     return box;
   }
-  async function open(p, key = done(p).at(-1)) {
+  async function open(p, key = target(p)) {
     stop();
     app.pull = p; app.key = key; opts.sel = null;
-    if (!loaded(p)) {
-      showEmpty(`Chargement du pull ${p.n}…`, 'Récupération des événements sur FFLogs.');
+    if (!loaded(p, key)) {
+      showEmpty(`Chargement du pull ${p.n}, ${M[key].name}…`, 'Récupération des événements sur FFLogs.');
       app.pull = p;
       refreshList(false);
-      try { await TOP.fflogs.load(p); } catch (e) {
-        if (app.pull !== p) return;
+      try { await TOP.fflogs.load(p, key); } catch (e) {
+        if (app.pull !== p || app.key !== key) return;
         showEmpty('Chargement impossible', `${e.message} Clique de nouveau sur le pull pour réessayer.`);
         refreshList(false);
         if (e.auth) askFflogs(e.message);
         return;
       }
-      if (app.pull !== p) return refreshList(false); // un autre pull a été choisi entre-temps
+      if (app.pull !== p || app.key !== key) return refreshList(false); // autre pull ou autre onglet choisi entre-temps
     }
     refreshList(false);
     render(analysis(p, key));
@@ -176,10 +186,12 @@
     const T1 = Math.min(m.end, Math.max(5, r.end)), T0 = -4, pc = (t) => `${Math.max(0, Math.min(100, (t - T0) / (T1 - T0) * 100))}%`;
     const v = r.verdict;
     const go = (t) => { stop(); seek(t); };
-    // Un onglet par trio quand le pull en contient plusieurs
-    const tabs = el('nav', { className: 'tabs', hidden: done(app.pull).length < 2 }, ...done(app.pull).map((k) => {
-      const b = el('button', { textContent: M[k].name, className: analysis(app.pull, k).verdict.status });
-      b.setAttribute('aria-pressed', k === r.key); b.onclick = () => open(app.pull, k); return b;
+    // Un onglet par mécanique, groupés par phase. Sans couleur tant que FFLogs ne l'a pas chargée.
+    const own = done(app.pull);
+    const tabs = el('nav', { className: 'tabs', hidden: own.length < 2 }, ...own.flatMap((k, i) => {
+      const b = el('button', { textContent: M[k].name, className: loaded(app.pull, k) ? analysis(app.pull, k).verdict.status : '' });
+      b.setAttribute('aria-pressed', k === r.key); b.onclick = () => open(app.pull, k);
+      return i && M[own[i - 1]].phase === M[k].phase ? [b] : [el('span', { textContent: M[k].phase }), b];
     }));
     const verdict = el('section', { className: `verdict ${v.status}` }, el('strong', { textContent: v.title }), el('span', { className: 'muted', textContent: TOP.fmt(v.t) }), el('p', {}, rich(r, v.detail)));
 
@@ -204,7 +216,7 @@
     sp.onchange = () => { speed = +sp.value; };
     const tog = (key, text, full) => { const c = el('input', { type: 'checkbox', checked: opts[key] }); c.onchange = () => { opts[key] = c.checked; full ? render(r, replay.t) : replay.draw(); }; return el('label', {}, c, ` ${text}`); };
     const stage = el('section', { className: 'stage' }, cv, steps, marks, range,
-      el('div', { className: 'play' }, btn, out, sp, tog('expected', 'Placement LPDU'), tog('rotate', m.north), tog('names', 'Noms', true), r.signed ? tog('signs', 'Marqueurs') : ''),
+      el('div', { className: 'play' }, btn, out, sp, tog('expected', 'Placement LPDU'), m.north ? tog('rotate', m.north) : '', tog('names', 'Noms', true), r.signed ? tog('signs', 'Marqueurs') : ''),
       el('p', { className: 'legend', textContent: 'Cercles pointillés : placement de la strat LPDU. Contour pointillé sur un joueur : position estimée, le log n’en donne pas à cet instant.' + (r.signed ? ' En haut à gauche d’un joueur, son marqueur en jeu : hexagone pour Attack, maillon pour Bind (chain), rond barré pour Ignore.' : app.pull.remote ? ' Les marqueurs en jeu (Attack, Bind…) ne sont pas affichés : FFLogs ne les enregistre pas, il faut le log ACT.' : '') }));
 
     // Vérifications
@@ -225,14 +237,14 @@
     const rows = sorted.map((id) => {
       const p = r.P[id];
       const tr = el('tr', {}, el('td', {}, rich(r, `{${id}}`), opts.names ? el('span', { className: 'muted', textContent: ` ${p.job}` }) : ''),
-        ...[...m.columns.map(([, f]) => f(p, r, short)), ...(r.signed ? [p.signs.join(' → ') || '–'] : []), m.hop ? m.hop(r, id) : hw(id), p.before ? `${p.before} → ${p.dynamis}` : String(p.dynamis)].map((x) => el('td', { textContent: x })));
+        ...[...m.columns.map(([, f]) => f(p, r, short)), ...(r.signed ? [p.signs.join(' → ') || '–'] : []), ...(m.phase === 'P5' ? [m.hop ? m.hop(r, id) : hw(id), p.before ? `${p.before} → ${p.dynamis}` : String(p.dynamis)] : [])].map((x) => el('td', { textContent: x })));
       tr.dataset.id = id;
       tr.classList.toggle('sel', opts.sel === id);
       tr.onclick = () => { opts.sel = opts.sel === id ? null : id; document.querySelectorAll('tr[data-id]').forEach((x) => x.classList.toggle('sel', x.dataset.id === opts.sel)); replay.draw(); };
       return tr;
     });
     const table = el('section', { className: 'table' }, el('h2', { textContent: 'Assignation' }), el('table', {},
-      el('thead', {}, el('tr', {}, ...['Joueur', ...m.columns.map(([n]) => n), ...(r.signed ? ['Marqueur'] : []), 'Hello, World', 'Dynamis'].map((x) => el('th', { textContent: x })))), el('tbody', {}, ...rows)),
+      el('thead', {}, el('tr', {}, ...['Joueur', ...m.columns.map(([n]) => n), ...(r.signed ? ['Marqueur'] : []), ...(m.phase === 'P5' ? ['Hello, World', 'Dynamis'] : [])].map((x) => el('th', { textContent: x })))), el('tbody', {}, ...rows)),
       el('p', { className: 'legend', textContent: `Clique sur un joueur pour le suivre dans le replay. ${m.note}` }));
 
     $('#main').replaceChildren(tabs, verdict, el('div', { className: 'cols' }, stage, right), table);
@@ -271,5 +283,5 @@
     if (e.key === 'ArrowRight') { stop(); seek(replay.t + (e.shiftKey ? 2 : 0.25)); }
   });
 
-  showEmpty('Où est-ce que la P5 a cassé ?', 'Ouvre un log réseau ACT (dossier %APPDATA%\\Advanced Combat Tracker\\FFXIVLogs) ou dépose-le ici. L’outil trouve tes pulls de TOP, vérifie chaque étape de Delta, Sigma et Omega, et rejoue la mécanique vue de dessus. Le fichier n’est envoyé nulle part. Tu peux aussi importer un rapport FFLogs. Pour essayer sans log, choisis un pull simulé en haut.');
+  showEmpty('Où est-ce que le pull a cassé ?', 'Ouvre un log réseau ACT (dossier %APPDATA%\\Advanced Combat Tracker\\FFXIVLogs) ou dépose-le ici. L’outil trouve tes pulls de TOP, vérifie chaque étape de Party Synergy (P2), de Hello, World et des moniteurs (P3), de Delta, Sigma et Omega (P5) et de toute la P6, puis rejoue la mécanique vue de dessus. Le fichier n’est envoyé nulle part. Tu peux aussi importer un rapport FFLogs. Pour essayer sans log, choisis un pull simulé en haut.');
 })();

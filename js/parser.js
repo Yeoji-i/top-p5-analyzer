@@ -1,5 +1,5 @@
 // Lecture incrémentale des logs réseau ACT. Seuls les pulls de TOP sont conservés,
-// et les lignes brutes ne sont gardées que pour la fenêtre de chaque trio.
+// et les lignes brutes ne sont gardées que pour la fenêtre de chaque mécanique (nommée « trio » dans le code).
 (() => {
   const dayCache = {};
   TOP.time = (s) => {
@@ -17,7 +17,8 @@
     from[id] = f[5];
   };
 
-  const WINDOW = 75000; // ms capturées après le début du cast d'un trio
+  // Seuls types de lignes que lit l'analyse : le reste n'est pas gardé en mémoire.
+  const KEEP = new Set(['03', '04', '20', '21', '22', '24', '25', '26', '27', '29', '30', '35', '37', '38', '39', '261', '263', '270', '271']);
 
   TOP.LogParser = class {
     constructor() {
@@ -42,8 +43,8 @@
       const p = this.cur;
       if (this.cap) {
         const t = TOP.time(line.slice(bar + 1, bar + 34));
-        if (t - this.cap.cast > WINDOW) this.close(this.cap.cast + WINDOW);
-        else if (k !== '00') this.cap.raw.push(line);
+        if (t - this.cap.cast > this.cap.window) this.close(this.cap.cast + this.cap.window);
+        else if (KEEP.has(k)) this.cap.raw.push(line);
       }
 
       switch (k) {
@@ -105,12 +106,11 @@
       const p = this.cur;
       p.last = t;
       if (!foe) return;
-      const rank = TOP.PHASE_OF[f[4]];
+      const key = TOP.opens(f[4], t, p.trios), rank = key ? TOP.RANK[key] : TOP.PHASE_OF[f[4]];
       if (rank !== undefined && rank > p.rank) p.rank = rank;
-      const key = TOP.TRIO_OF[f[4]];
-      if (key && !p.trios[key]) {
+      if (key) {
         if (this.cap) this.close(t);
-        this.cap = p.trios[key] = { cast: t, until: null, done: false, raw: [line], marks: { ...this.marks }, signs: { ...this.signs }, npcs: { ...this.npcs }, dynamis: { ...p.dynamis } };
+        this.cap = p.trios[key] = { cast: t, window: TOP.MECHS[key].window, until: null, done: false, raw: [line], marks: { ...this.marks }, signs: { ...this.signs }, npcs: { ...this.npcs }, dynamis: { ...p.dynamis } };
       }
     }
 

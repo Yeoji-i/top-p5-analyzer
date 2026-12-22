@@ -6,4 +6,4 @@ Page statique sans dépendance ni build, qui doit continuer à s'ouvrir en `file
 - Les logs contiennent les noms d'autres joueurs : ne jamais les envoyer, les copier dans le projet ou les citer dans la doc.
 - La clé FFLogs est celle de l'utilisateur : ne jamais l'écrire dans le projet, ni enregistrer le Client Secret.
 - Un verdict se fonde sur un fait du log. Le placement d'une strat ne doit jamais produire d'erreur à lui seul.
-- Après toute modification de `parser.js`, `core.js`, `delta.js`, `sigma.js`, `omega.js`, `fflogs.js` ou `demo.js`, ouvrir `tests.html`.
+- Après toute modification d'un fichier de `js/`, sauf `app.js` et `replay.js`, ouvrir `tests.html`.

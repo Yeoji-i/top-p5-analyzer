@@ -4,23 +4,10 @@
   const { dist, norm, dir, ang, dot, sub, D } = TOP.geo;
   const { frame, polar, nearest } = TOP;
 
-  const SHAPES = {
-    [A.STRENGTH]: { who: 'M', weapon: 'bouclier' }, [A.BLADEWORK]: { who: 'M', weapon: 'épée' },
-    [A.STEEL]: { who: 'F', weapon: 'lames' }, [A.BLIZZARD]: { who: 'F', weapon: 'bâton' },
-  };
-  const DODGE = [A.STRENGTH, A.BLADEWORK, A.STEEL, A.STEEL_L, A.STEEL_R, A.BLIZZARD, A.DIFFUSE];
+  const { SHAPES, inside, draw, label } = TOP.arms;
+  const DODGE = [...TOP.arms.HITS, A.DIFFUSE];
   const SIDES = [['N', 180], ['E', 90], ['S', 0], ['O', -90]];
   const RANGES = [[4, 'près du centre'], [11, 'à mi-distance'], [16, 'vers le mur']];
-
-  // Le point p est-il touché par cette attaque ?
-  const inside = (c, p) => {
-    const v = sub(p, c), f = dir(c.h), front = dot(v, f), side = Math.abs(v.x * f.y - v.y * f.x), r = Math.hypot(v.x, v.y);
-    if (c.ab === A.STRENGTH) return r > 10;
-    if (c.ab === A.BLADEWORK) return r < 10;
-    if (c.ab === A.STEEL) return side > 4;
-    if (c.ab === A.BLIZZARD) return side < 5 || Math.abs(front) < 5;
-    return Math.abs(norm(ang(v) - c.h)) < 60 * D; // Diffuse Wave Cannon
-  };
 
   const analyze = (pull) => {
     const x0 = TOP.context(pull, 'omega');
@@ -180,8 +167,7 @@
   };
 
   // Vrai nord pendant les esquives, puis le côté balayé, puis Beetle.
-  const NORTH = frame({ x: 0, y: -1 });
-  const turn = (a, b, k) => { const h = ang(a.eye); return frame(dir(h + norm(ang(b.eye) - h) * Math.max(0, Math.min(1, k)))); };
+  const { NORTH, turn } = TOP;
   const frameAt = (r, t) => {
     const m = r.FM || NORTH;
     if (t < 25.5) return NORTH;
@@ -189,28 +175,23 @@
     return turn(m, r.FB || m, (t - 38.5) / 1.5);
   };
 
-  const under = (r, t, { g, s, pt, hot, circle, ray, cone }) => {
+  const under = (r, t, G) => {
+    const { hot, circle, cone } = G;
     r.sets.forEach((q, i) => {
       const from = i ? r.sets[0].t + 0.3 : 9.5;
       if (!hot(from, q.t + 0.4)) return;
       const live = t > q.t - 0.3;
-      for (const z of q.zones) {
-        const col = z.ab === A.DIFFUSE ? '255,181,71' : SHAPES[z.ab].who === 'M' ? '100,173,255' : '180,120,255', fill = `rgba(${col},${live ? 0.4 : 0.17})`;
-        if (z.ab === A.DIFFUSE) cone(z, z.h, 60 * D, 60, fill);
-        else if (z.ab === A.BLADEWORK) circle(z, 10, fill);
-        else if (z.ab === A.STRENGTH) { const [x, y] = pt(z); g.beginPath(); g.arc(x, y, 40 * s, 0, 2 * Math.PI); g.closePath(); g.moveTo(x + 10 * s, y); g.arc(x, y, 10 * s, 0, 2 * Math.PI); g.closePath(); g.fillStyle = fill; g.fill('evenodd'); }
-        else if (z.ab === A.STEEL) for (const b of [90 * D, -90 * D]) { const v = dir(z.h + b); ray({ x: z.x + 4 * v.x, y: z.y + 4 * v.y }, z.h + b, 40, 40, fill); }
-        else for (let k = 0; k < 4; k++) ray(z, z.h + k * 90 * D, 5, 60, fill);
-      }
+      for (const z of q.zones) draw(z, live, G);
     });
     if (r.mon && hot(r.mon.t0, r.mon.t1 + 0.3)) cone(C, r.mon.h, 90 * D, 60, 'rgba(255,181,71,.13)');
     for (const h of r.mh) if (hot(h.t - 0.3, h.t + 0.6)) { const q = r.at(h.tgt, h.t); if (q) circle(q, 7, 'rgba(255,181,71,.25)'); }
     if (hot(39, r.tBlast + 0.5)) for (const id of r.carriers(t)) { const q = r.at(id, Math.min(t, r.tBlast)); if (q) circle(q, 15, t > r.tBlast - 0.3 ? 'rgba(255,107,98,.3)' : 'rgba(255,107,98,.09)', 'rgba(255,107,98,.5)', 1); }
   };
 
-  const over = (r, t, { g, pt, hot, circle, text, npcOn, COL }) => {
+  const over = (r, t, G) => {
+    const { g, pt, hot, circle, npcOn, COL } = G;
     r.sets.forEach((q, i) => {
-      if (hot(i ? r.sets[0].t + 0.3 : 9.5, q.t + 0.4)) for (const z of q.zones) if (SHAPES[z.ab]) text(`${SHAPES[z.ab].who} ${SHAPES[z.ab].weapon}`, ...pt(z), '#fff', 12);
+      if (hot(i ? r.sets[0].t + 0.3 : 9.5, q.t + 0.4)) for (const z of q.zones) label(z, G);
     });
     if (hot(-6, 36)) circle(C, 1.4, 'rgba(255,107,98,.25)', COL.danger, 1.5);
     if (r.beetle) npcOn(r.beetle, 38, 52.5, 'Beetle');
