@@ -1,6 +1,6 @@
 <!doctype html><html lang="fr"><meta charset="utf-8"><title>Tests TOP</title>
 <body style="font:15px monospace;background:#10151b;color:#e6ebef"><pre id="o"></pre>
-<script src="js/data.js?v=5"></script><script src="js/parser.js?v=5"></script><script src="js/core.js?v=5"></script><script src="js/synergy.js?v=5"></script><script src="js/hello3.js?v=5"></script><script src="js/monitors.js?v=5"></script><script src="js/delta.js?v=5"></script><script src="js/sigma.js?v=5"></script><script src="js/omega.js?v=5"></script><script src="js/p6.js?v=5"></script><script src="js/fflogs.js?v=5"></script><script src="js/demo.js?v=5"></script><script src="js/demo2.js?v=5"></script>
+<script src="js/data.js?v=6"></script><script src="js/parser.js?v=6"></script><script src="js/core.js?v=6"></script><script src="js/synergy.js?v=6"></script><script src="js/hello3.js?v=6"></script><script src="js/monitors.js?v=6"></script><script src="js/delta.js?v=6"></script><script src="js/sigma.js?v=6"></script><script src="js/omega.js?v=6"></script><script src="js/p6.js?v=6"></script><script src="js/fflogs.js?v=6"></script><script src="js/demo.js?v=6"></script><script src="js/demo2.js?v=6"></script>
 <script>
 const out = []; let ko = 0;
 const ok = (n, c) => { if (!c) ko++; out.push(`${c ? 'ok  ' : 'KO  '} ${n}`); };
@@ -200,6 +200,8 @@ for (const k of Object.keys(TOP.SCENARIOS)) {
   const [q, q0] = viaFflogs('monitors-propre', {}), flip = (f, i) => { if (f[i]) f[i] = String(200 - f[i]); };
   const other = again(q, 'monitors', (f) => { if (f[0] === '39' && f[2][0] === '1') flip(f, 10); if (/^2[12]$/.test(f[0]) && f[6][0] === '1') flip(f, 30); return f.join('|'); });
   ok('placement LPDU masqué quand le groupe se place autrement', !q0.other && other.other && other.ids.every((id) => !TOP.MECHS.monitors.expected(other, id, 20)));
+  const field = run('synergy-propre', {})[1];
+  ok('marqueurs au sol : lus dans un log ACT, disposition par défaut avec FFLogs', Object.keys(field.marks).length === 8 && TOP.waymarks(field, false) === field.marks && TOP.waymarks(r, true) === TOP.WAYMARKS && !Object.keys(TOP.waymarks(r, false)).length);
   ok('noms de job : uniques, même avec un job en double', new Set(r.ids.map((id) => r.P[id].tag)).size === 8);
 }
 (async () => {

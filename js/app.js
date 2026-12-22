@@ -2,7 +2,7 @@
   const $ = (s) => document.querySelector(s);
   const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
   const app = TOP.app = { parser: null, handle: null, offset: 0, name: '', pull: null, key: null, cache: new Map(), busy: false };
-  const opts = { sel: null, expected: true, rotate: true, names: false, signs: true };
+  const opts = { sel: null, expected: true, rotate: true, names: false, signs: true, ground: true, remote: false };
   let replay = null, raf = 0, playing = false, speed = 1;
 
   const clock = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
@@ -204,6 +204,7 @@
     const verdict = el('section', { className: `verdict ${v.status}` }, el('strong', { textContent: v.title }), el('span', { className: 'muted', textContent: TOP.fmt(v.t) }), el('p', {}, rich(r, v.detail)));
 
     // Replay
+    opts.remote = !!app.pull.remote;
     const cv = el('canvas'); cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', `Replay de ${m.name} vu de dessus`);
     const steps = el('div', { className: 'steps' });
     m.steps.forEach(([t, n], i) => {
@@ -223,9 +224,10 @@
     const sp = el('select', {}, ...[0.25, 0.5, 1, 2].map((x) => el('option', { value: x, textContent: `×${String(x).replace('.', ',')}`, selected: x === speed }))); sp.setAttribute('aria-label', 'Vitesse');
     sp.onchange = () => { speed = +sp.value; };
     const tog = (key, text, full) => { const c = el('input', { type: 'checkbox', checked: opts[key] }); c.onchange = () => { opts[key] = c.checked; full ? render(r, replay.t) : replay.draw(); }; return el('label', {}, c, ` ${text}`); };
+    const ground = Object.keys(TOP.waymarks(r, opts.remote)).length > 0;
     const stage = el('section', { className: 'stage' }, cv, steps, marks, range,
-      el('div', { className: 'play' }, btn, out, sp, tog('expected', 'Placement LPDU'), m.north ? tog('rotate', m.north) : '', tog('names', 'Pseudos', true), r.signed ? tog('signs', 'Marqueurs') : ''),
-      el('p', { className: 'legend', textContent: `Cercles pointillés vides : placement de la strat LPDU. Joueur pâle à contour pointillé : position estimée${app.parser?.feed ? '' : '. FFLogs n’en donne une que lorsqu’un joueur agit ou est touché'}.${r.other ? ' Placement LPDU masqué : ce groupe se place autrement.' : ''}` + (r.signed ? ' En haut à gauche d’un joueur, son marqueur en jeu : hexagone pour Attack, maillon pour Bind (chain), rond barré pour Ignore.' : app.pull.remote ? ' Les marqueurs en jeu (Attack, Bind…) ne sont pas affichés : FFLogs ne les enregistre pas, il faut le log ACT.' : '') }));
+      el('div', { className: 'play' }, btn, out, sp, tog('expected', 'Placement LPDU'), m.north ? tog('rotate', m.north) : '', tog('names', 'Pseudos', true), ground ? tog('ground', 'Marqueurs au sol') : '', r.signed ? tog('signs', 'Marqueurs des joueurs') : ''),
+      el('p', { className: 'legend', textContent: `Cercles pointillés vides : placement de la strat LPDU. Joueur pâle à contour pointillé : position estimée${app.parser?.feed ? '' : '. FFLogs n’en donne une que lorsqu’un joueur agit ou est touché'}.${r.other ? ' Placement LPDU masqué : ce groupe se place autrement.' : ''}${ground && !Object.keys(r.marks).length ? ' Marqueurs au sol : disposition par défaut (A au nord, 1 au nord-est), car FFLogs ne donne pas celle du pull. Un log ACT montre les vrais.' : ''}` + (r.signed ? ' En haut à gauche d’un joueur, son marqueur en jeu : hexagone pour Attack, maillon pour Bind (chain), rond barré pour Ignore.' : app.pull.remote ? ' Les marqueurs en jeu (Attack, Bind…) ne sont pas affichés : FFLogs ne les enregistre pas, il faut le log ACT.' : '') }));
 
     // Vérifications
     const list = el('ol', { className: 'checks' }, ...r.checks.map((c) => {

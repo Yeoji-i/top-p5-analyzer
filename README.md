@@ -34,6 +34,12 @@ Clavier : espace pour lire ou mettre en pause, flèches pour avancer de 0,25 s (
 - Les verdicts reposent sur les faits du log (qui a été touché par quoi), pas sur l'écart au placement LPDU. Le placement n'est qu'un repère visuel.
 - ACT écrit une mort environ 2 s après la chute des PV à zéro : elle est ramenée à cet instant. FFLogs contient des morts fausses ou en double (un joueur qui agit encore après) : elles sont ignorées.
 
+### Marqueurs au sol
+
+- Log ACT : les marqueurs A, B, C, D, 1, 2, 3, 4 sont ceux du pull (lignes 28). Contrôlé sur 96 pulls réels.
+- FFLogs : l'API ne les donne pas (contrôlé en décembre 2026, seule la page de replay du site les a). Le replay montre une disposition par défaut et le dit sous le schéma.
+- FFLogs compte la limit break parmi les joueurs d'un combat : elle est écartée à l'import.
+
 ### Positions estimées
 
 - FFLogs ne donne une position que lorsqu'un joueur agit ou est touché. Boss inciblable, l'écart entre deux positions dépasse souvent 4 s (Party Synergy, Sigma). Le trajet entre les deux est une supposition.

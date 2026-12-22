@@ -199,6 +199,9 @@
   const fmt = (t) => `${t < 0 ? '-' : '+'}${Math.abs(t).toFixed(1)} s`;
   TOP.fmt = fmt;
 
+  // Marqueurs de terrain du log, sinon la disposition par défaut pour un pull FFLogs.
+  TOP.waymarks = (r, remote) => (Object.keys(r.marks || {}).length ? r.marks : remote ? TOP.WAYMARKS : {});
+
   // Contexte d'analyse d'une mécanique. key : 'delta', 'sigma'…
   TOP.context = (pull, key) => {
     const cap = pull.trios[key];

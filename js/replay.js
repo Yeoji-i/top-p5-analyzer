@@ -92,7 +92,15 @@
       g.restore();
 
       // Repères au sol
-      for (const k in r.marks) { const [x, y] = pt(r.marks[k]); g.globalAlpha = 0.45; text(MARK[k]?.[0] ?? k, x, y, MARK[k]?.[1] ?? '#fff', Math.max(12, s * 1.5)); g.globalAlpha = 1; }
+      // Comme en jeu : disque pour une lettre, carré pour un chiffre
+      const marks = opts.ground ? TOP.waymarks(r, opts.remote) : {};
+      for (const k in marks) {
+        const [name, col] = MARK[k] || [k, '#fff'], [x, y] = pt(marks[k]), q = Math.max(9, 1.25 * s);
+        g.beginPath(); if (k < 4) g.arc(x, y, q, 0, 7); else g.rect(x - q * 0.9, y - q * 0.9, q * 1.8, q * 1.8);
+        g.globalAlpha = 0.22; g.fillStyle = col; g.fill();
+        g.globalAlpha = 0.85; g.lineWidth = 1.5; g.strokeStyle = col; g.stroke();
+        text(name, x, y + 0.5, col, q * 1.35, 700); g.globalAlpha = 1;
+      }
 
       M.over(r, t, G);
 

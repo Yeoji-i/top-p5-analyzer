@@ -3,6 +3,8 @@
 window.TOP = window.TOP || {};
 
 TOP.ZONE = '462';
+// Marqueurs de terrain par défaut : A au nord, 1 au nord-est. L'API FFLogs ne donne pas ceux du pull.
+TOP.WAYMARKS = { 0: { x: 100, y: 86 }, 1: { x: 114, y: 100 }, 2: { x: 100, y: 114 }, 3: { x: 86, y: 100 }, 4: { x: 110, y: 90 }, 5: { x: 110, y: 110 }, 6: { x: 90, y: 110 }, 7: { x: 90, y: 90 } };
 TOP.C = { x: 100, y: 100, r: 20 };
 
 TOP.A = {
