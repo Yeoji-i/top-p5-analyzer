@@ -11,7 +11,7 @@
 
   const analyze = (pull) => {
     const x0 = TOP.context(pull, 'omega');
-    const { d, P, ids, at, alive, has, hitsOf, inWin, uniq, nm, reached, add, na, npcAt, roster, helloWorld, finish } = x0;
+    const { d, P, ids, at, alive, has, hitsOf, inWin, uniq, nm, reached, add, na, npcAt, roster, helloWorld, settle, finish } = x0;
     const know = ids.some((id) => P[id].before > 0);
     for (const id of ids) Object.assign(P[id], { turn: null, mon: 0, blast: false, color: !know ? null : P[id].before >= 2 ? 'two' : 'one' });
     for (const g of d.gains) {
@@ -152,6 +152,8 @@
     };
     const t1 = one.near[0]?.t ?? one.far[0]?.t ?? 35.1, t2 = two.near[0]?.t ?? two.far[0]?.t ?? 53.2;
     const role1 = plan(1, FM, t1, [[45, 15], [-45, 15]]), role2 = plan(2, FB, t2, [[34, 18.9], [-34, 18.9]]);
+
+    settle(sets.filter((q) => q.zones.length === 4 && q.zones.every((z) => Number.isFinite(z.h + z.x + z.y)) && reached(q.t + 0.4)).map((q) => ({ t: q.t, depth: TOP.depth.any(q.zones.map(TOP.arms.depth)), hit: new Set(q.hits.map((h) => h.tgt)) })));
 
     return { ...x0, F: null, pairs: [], sets, one, two, near: [...one.near, ...two.near], far: [...one.far, ...two.far], stacks, know, mon, mh, FM, FB, beetle, carriers, blasts: bh, tBlast, t1, t2, role1, role2, ...finish(55.5) };
   };

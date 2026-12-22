@@ -121,11 +121,11 @@
       for (const id of order) {
         const p = r.P[id], q = r.at(id, t); if (!q) continue;
         const [x, y] = pt(q), live = r.alive(id, t), col = paint(p);
-        g.globalAlpha = live ? 1 : 0.35;
+        g.globalAlpha = !live ? 0.35 : q.est ? 0.6 : 1;
         if (Number.isFinite(q.h) && live) { const a = ca(q.h); g.beginPath(); g.moveTo(x + Math.cos(a) * (R + 6), y + Math.sin(a) * (R + 6)); g.lineTo(x + Math.cos(a + 0.5) * R, y + Math.sin(a + 0.5) * R); g.lineTo(x + Math.cos(a - 0.5) * R, y + Math.sin(a - 0.5) * R); g.fillStyle = col; g.fill(); }
         g.beginPath(); g.arc(x, y, R, 0, 7); g.fillStyle = id === opts.sel ? '#fff' : col; g.fill();
-        if (q.est) { g.setLineDash([2, 3]); g.lineWidth = 2; g.strokeStyle = '#10151b'; g.stroke(); g.setLineDash([]); }
-        text(live ? p.job : '✕', x, y, '#0d1217', Math.max(9, R * 0.72), 700);
+        if (q.est) { g.setLineDash([3, 3]); g.lineWidth = 2; g.strokeStyle = '#ffffff'; g.stroke(); g.setLineDash([]); }
+        text(live ? p.tag : '✕', x, y, '#0d1217', Math.max(9, R * 0.72) * (p.tag.length > 3 ? 0.82 : 1), 700);
         const shape = M.shape?.(r, p, t);
         if (shape) drawShape(g, shape, x, y - R - 9, 6.5);
         const badge = M.badge(r, p, t);

@@ -26,7 +26,7 @@
 
   const analyze = (pull) => {
     const x0 = TOP.context(pull, 'sigma');
-    const { d, P, ids, at, alive, has, base, hitsOf, inWin, uniq, nm, reached, add, na, roster, helloWorld, glitchCheck, fellAfter, finish } = x0;
+    const { d, P, ids, at, alive, has, base, hitsOf, inWin, uniq, nm, reached, add, na, roster, helloWorld, glitchCheck, fellAfter, settle, struckBy, finish } = x0;
     for (const id of ids) Object.assign(P[id], { prey: false, spot: null, seenAt: null, mark: null, tower: null, arm1: false, arm2: false });
     const first = (abs, a, b) => [...d.casts, ...d.hits].filter((e) => abs.includes(e.ab) && inWin(e, a, b)).sort((p, q) => p.t - q.t)[0];
 
@@ -231,6 +231,13 @@
       const seats = [[0, 0], [0, 45], [0, -45], [180, 0], [180, 79], [180, 98]].map(([s, a]) => ({ s, a, r: 19 }));
       Object.assign(role, nearest(free, seats, (id) => at(id, tEnd) || C, (q) => polar(F2, q.s - rear.rot * q.a, q.r)));
     }
+
+    // Le laser avance de 9° par tir : on tient compte des deux suivants pour ne pas placer quelqu'un juste devant.
+    const beam = (k) => { const h = rear.h0 + rear.rot * 9 * k * D; return TOP.depth.any([TOP.depth.ray(C, h, 6), TOP.depth.ray(C, h + Math.PI, 6)]); };
+    settle([
+      ...(rear && rear.h0 !== null ? shots.slice(0, 14).map((t, k) => { const hit = struckBy([A.REAR1, A.REAR], t - 0.3, t + 0.3); return { t, hit, depth: hit.size ? beam(k) : TOP.depth.any([k, k + 1, k + 2].filter((q) => q < 14).map(beam)) }; }) : []),
+      dbl && tDbl !== null && Number.isFinite((dbl.h2 ?? dbl.h) + dbl.x) && { t: tDbl, depth: TOP.arms.depth({ ...dbl, h: dbl.h2 ?? dbl.h }), hit: struckBy([A.STEEL, A.STEEL_L, A.STEEL_R, A.BLIZZARD], 40, 62) },
+    ].filter((q) => q && reached(q.t + 0.4)));
 
     return { ...x0, F, F2, FT, pairs, glitch, armsA, armsB, tPrey, tWave, tPush, tTower, towers, plan, rear, dbl: dbl && { ...dbl, steel, t1: tDbl }, near, far, tHW, role, bad: (id, t) => has(id, S.VULN, t), ...finish(61) };
   };

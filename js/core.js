@@ -47,13 +47,15 @@
     SHAPES,
     HITS: [A.STRENGTH, A.BLADEWORK, A.STEEL, A.STEEL_L, A.STEEL_R, A.BLIZZARD],
     // Le point p est-il touché par cette attaque ?
-    inside: (c, p) => {
-      const v = sub(p, c), f = dir(c.h), front = dot(v, f), side = Math.abs(v.x * f.y - v.y * f.x), r = Math.hypot(v.x, v.y);
-      if (c.ab === A.STRENGTH) return r > 10;
-      if (c.ab === A.BLADEWORK) return r < 10;
-      if (c.ab === A.STEEL) return side > 4;
-      if (c.ab === A.BLIZZARD) return side < 5 || Math.abs(front) < 5;
-      return Math.abs(norm(ang(v) - c.h)) < 60 * D; // Diffuse Wave Cannon
+    inside: (c, p) => TOP.arms.depth(c)(p) > 0,
+    // Profondeur dans la zone, en yalms : positive dedans, négative dehors
+    depth: (c) => (p) => {
+      const v = sub(p, c), f = dir(c.h), front = Math.abs(dot(v, f)), side = Math.abs(v.x * f.y - v.y * f.x), r = Math.hypot(v.x, v.y);
+      if (c.ab === A.STRENGTH) return r - 10;
+      if (c.ab === A.BLADEWORK) return 10 - r;
+      if (c.ab === A.STEEL) return side - 4;
+      if (c.ab === A.BLIZZARD) return Math.max(5 - side, 5 - front);
+      return (60 * D - Math.abs(norm(ang(v) - c.h))) * r; // Diffuse Wave Cannon
     },
     draw: (z, live, { g, s, pt, circle, ray, cone }) => {
       const col = z.ab === A.DIFFUSE ? '255,181,71' : SHAPES[z.ab].who === 'M' ? '100,173,255' : '180,120,255', fill = `rgba(${col},${live ? 0.4 : 0.17})`;
@@ -64,6 +66,14 @@
       else for (let k = 0; k < 4; k++) ray(z, z.h + k * 90 * D, 5, 60, fill);
     },
     label: (z, { text, pt }) => { if (SHAPES[z.ab]) text(`${SHAPES[z.ab].who} ${SHAPES[z.ab].weapon}`, ...pt(z), '#fff', 12); },
+  };
+
+  // Mêmes profondeurs pour les formes simples. any : réunion de plusieurs zones.
+  TOP.depth = {
+    circle: (o, rad) => (p) => rad - dist(p, o),
+    ray: (o, h, half, len = 60) => (p) => { const v = sub(p, o), f = dir(h), a = dot(v, f); return Math.min(half - Math.abs(v.x * f.y - v.y * f.x), a, len - a); },
+    cone: (o, h, half) => (p) => (half - Math.abs(norm(ang(sub(p, o)) - h))) * dist(p, o),
+    any: (l) => (p) => Math.max(...l.map((f) => f(p))),
   };
 
   const HIT = new Set([1, 2, 3, 5, 6, 7, 0x33]);
@@ -174,14 +184,14 @@
   const posAt = (list, t, step) => {
     if (!list?.length) return null;
     let lo = 0, hi = list.length - 1;
-    if (t <= list[0].t) return { ...list[0], est: list[0].t - t > 1 };
-    if (t >= list[hi].t) return { ...list[hi], est: t - list[hi].t > 1.5 };
+    if (t <= list[0].t) return { ...list[0], est: !!list[0].guess || list[0].t - t > 1 };
+    if (t >= list[hi].t) return { ...list[hi], est: !!list[hi].guess || t - list[hi].t > 1.5 };
     while (hi - lo > 1) { const m = (lo + hi) >> 1; if (list[m].t <= t) lo = m; else hi = m; }
     const a = list[lo], b = list[hi];
     if (step) return { ...a, est: false };
     const k = (t - a.t) / (b.t - a.t || 1);
     const h = Number.isFinite(a.h) && Number.isFinite(b.h) ? a.h + norm(b.h - a.h) * k : a.h;
-    return { t, x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, h, est: b.t - a.t > 1.5 && t - a.t > 0.3 && b.t - t > 0.3 };
+    return { t, x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, h, est: !!(a.guess || b.guess) || (b.t - a.t > 1.5 && t - a.t > 0.3 && b.t - t > 0.3) };
   };
   TOP.posAt = posAt;
 
@@ -218,9 +228,13 @@
       if (inWin(g, 0, 10) && g.st === S.FAR) p.hw = 'far';
       if (inWin(g, 0, 70) && g.st === S.DYNAMIS) p.dynamis = Math.max(p.dynamis, g.stacks || p.before + 1);
     }
+    // Double job : un numéro les distingue dans les textes et sur le schéma.
+    for (const id of ids) { const l = ids.filter((x) => P[x].job === P[id].job); P[id].tag = l.length > 1 ? `${P[id].job}${l.indexOf(id) + 1}` : P[id].job; }
+    // Aucune trace d'un joueur alors que les autres en ont : il était déjà à terre avant le début.
+    const absent = new Set(d.end > 12 && Object.keys(d.hp).length ? ids.filter((id) => !d.hp[id] && !d.pos[id]) : []);
     const alive = (id, t) => {
       const l = d.hp[id];
-      if (!l) return true;
+      if (!l) return !absent.has(id) && !d.deaths.some((x) => x.id === id && x.t <= t);
       let v = l[0].hp > 0;
       for (const e of l) { if (e.t > t) break; v = e.hp > 0; }
       const dt = d.deaths.filter((x) => x.id === id && x.t <= t).at(-1);
@@ -326,6 +340,33 @@
     const fellAfter = (t) => d.deaths.filter((x) => P[x.id] && x.t > t && x.t < t + 3.2 && !d.hits.some((h) => h.tgt === x.id && h.dmg > 0 && h.t > x.t - 1.5 && h.t <= x.t + 0.1)
       && !(dist(at(x.id, t) || { x: 0, y: 0 }, C) < 5)).map((x) => x.id); // à moins de 5 y du centre, 13 y de recul ne mènent pas au mur
 
+    // Entre deux positions lointaines, le trajet est une supposition. Le log dit pourtant qui a été touché : on déplace la
+    // position estimée au plus près, hors de la zone si le joueur n'a rien pris, dedans sinon. Une position mesurée ne bouge jamais.
+    // list : [{ t, depth, hit: ids touchés }]
+    const settle = (list) => {
+      for (const { t, depth, hit } of [...list].sort((a, b) => a.t - b.t)) for (const id of ids) {
+        const l = d.pos[id], struck = hit.has(id);
+        if (!l || t > d.end || (!struck && !alive(id, t - 0.3)) || l.some((q) => !q.guess && Math.abs(q.t - t) < 0.35)) continue;
+        const q = at(id, t), fine = (p) => (struck ? depth(p) > 0.3 : depth(p) < -0.5);
+        if (fine(q)) continue;
+        const k = l.findIndex((e) => e.t > t), prev = k < 0 ? l.at(-1) : l[k - 1], next = l[k];
+        const near = (p) => (!prev || dist(p, prev) < 9 * (t - prev.t) + 1) && (!next || dist(p, next) < 9 * (next.t - t) + 1);
+        let best = null, spare = null;
+        for (let r = 0.5; r < 40 && !best; r += 0.5) for (let a = 0; a < 32 && !best; a++) {
+          const p = { x: q.x + r * Math.sin(a * Math.PI / 16), y: q.y + r * Math.cos(a * Math.PI / 16) };
+          if (dist(p, C) > 19.5 || !fine(p)) continue;
+          if (near(p)) best = p; else spare ??= p;
+        }
+        if (best || spare) l.splice(k < 0 ? l.length : k, 0, { t, h: q.h, ...(best || spare), guess: true });
+      }
+    };
+    // Le groupe suit-il ce placement ? L'écart médian est net sur les pulls réels : moins de 5 y, ou plus de 9 s'il joue autre chose.
+    const follows = (t, place) => {
+      const v = !reached(t) ? [] : ids.filter((id) => alive(id, t - 0.3)).map((id) => { const e = place(id), q = at(id, t); return e && q ? dist(e, q) : null; }).filter((e) => e !== null).sort((a, b) => a - b);
+      return v.length < 4 || v[v.length >> 1] < 5.5;
+    };
+    const struckBy = (abs, a, b) => new Set(hitsOf(abs, a, b).map((h) => h.tgt));
+
     // planned(mort) : vrai si la mort fait partie de la strat, elle ne compte alors pas comme une erreur.
     const finish = (tDone, { planned = () => false } = {}) => {
       const name = TOP.MECHS[key].name;
@@ -346,6 +387,6 @@
       return { checks, deaths, verdict, done };
     };
 
-    return { key, d, P, ids, at, alive, signAt, signed: ids.some((id) => P[id].signs.length), has, base, npcAt, hitsOf, inWin, uniq, nm, reached, add, na, roster, helloWorld, glitchCheck, fellAfter, finish, checks, near: [], far: [], pairs: [], F: null, marks: cap.marks, end: d.end };
+    return { key, d, P, ids, at, alive, signAt, signed: ids.some((id) => P[id].signs.length), has, base, npcAt, hitsOf, inWin, uniq, nm, reached, add, na, roster, helloWorld, glitchCheck, fellAfter, settle, struckBy, follows, finish, checks, near: [], far: [], pairs: [], F: null, marks: cap.marks, end: d.end };
   };
 })();

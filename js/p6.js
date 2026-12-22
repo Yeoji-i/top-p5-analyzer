@@ -16,11 +16,11 @@
   const SPREAD2 = { MT: [-6, -9.7], OT: [6, -9.7], H1: [-6, 7.6], H2: [6, 7.6], R1: [-8.4, -7.5], R2: [8.4, -7.5], M1: [-8.4, 5.5], M2: [8.4, 5.5] };
   const SPREAD3 = { MT: [-3, -9.7], OT: [3, -9.7], H1: [-3.2, 9], H2: [3.2, 9], R1: [-9, -4], R2: [9, -4], M1: [-9, 4], M2: [9, 4] };
   const METEOR = { R1: [0, -12], R2: [8.5, -8.5], H2: [12, 0], M2: [8.5, 8.5], OT: [0, 12], M1: [-8.5, 8.5], H1: [-12, 0], MT: [-8.5, -8.5] };
-  // Par bloc : [début, fin, places]. seatAt : instant où l'on reconnaît la place de chacun.
+  // Par bloc : [début, fin, places, instant où l'on vérifie que le groupe joue bien ce placement]. seatAt : instant où l'on reconnaît la place de chacun.
   const PLAN = {
-    cannon1: { seatAt: 21, on: CANNON, list: [[16.5, 23.4, CANNON], [25.5, 29.8, south(4.9, 10.4)]] },
-    arrow2: { seatAt: 9.3, on: SPREAD2, list: [[7.4, 9.9, SPREAD2], [10.5, 13.6, SPREAD3], [16.4, 19.8, south(4.9, 10.4)]] },
-    meteor: { seatAt: 5, on: METEOR, list: [[3.6, 6.4, METEOR], [9.8, 12.4, METEOR]] },
+    cannon1: { seatAt: 21, on: CANNON, list: [[16.5, 23.4, CANNON, 21.1], [25.5, 29.8, south(4.9, 10.4), 29.4]] },
+    arrow2: { seatAt: 9.3, on: SPREAD2, list: [[7.4, 9.9, SPREAD2, 9.2], [10.5, 13.6, SPREAD3, 11.1], [16.4, 19.8, south(4.9, 10.4), 19.4]] },
+    meteor: { seatAt: 5, on: METEOR, list: [[3.6, 6.4, METEOR, 5.1], [9.8, 12.4, METEOR, 11.1]] },
   };
 
   // Vérifications partagées par les blocs. Chacune se fonde sur les coups du log.
@@ -205,6 +205,31 @@
     },
   };
 
+  // Les unités qui tirent les lignes et les cercles sont réutilisées : le log leur prête parfois leur place d'avant.
+  // Le motif est fixe, on le redessine donc à partir des premiers tirs.
+  const rows = (raw, end) => {
+    const one = raw.filter((h) => h.ab === A.ARROW1 && dist(h, C) > 10), T1 = one[0]?.t;
+    if (T1 === undefined) return raw;
+    const mid = (h) => Math.abs(h.x - C.x) < 5 || Math.abs(h.y - C.y) < 5, start = one.filter((h) => h.t < T1 + 1), first = start.filter(mid).length * 2 > start.length;
+    // Une croix centrale qui s'ouvre, un carré extérieur qui se referme puis ressort, à 2 s d'écart
+    const IN = [0, 7.5, 12.5, 17.5], OUT = [15, 7.5, 2.5, 2.5, 7.5, 12.5, 17.5], list = [];
+    for (const [off, t0] of [[first ? IN : OUT, T1], [first ? OUT : IN, T1 + 2.02]]) off.forEach((o, k) => {
+      const due = t0 + 2.02 * k, t = raw.map((h) => h.t).sort((a, b) => Math.abs(a - due) - Math.abs(b - due))[0], at = Math.abs(t - due) < 0.6 ? t : due;
+      if (due > end + 2) return;
+      for (const s of o ? [-o, o] : [0]) list.push({ t: at, ab: k ? A.ARROW2 : A.ARROW1, x: C.x + s, y: C.y - 20, h: 0 }, { t: at, ab: k ? A.ARROW2 : A.ARROW1, x: C.x - 20, y: C.y + s, h: Math.PI / 2 });
+    });
+    return list.sort((a, b) => a.t - b.t);
+  };
+  const flares = (raw, end) => {
+    const one = raw.filter((h) => h.ab === A.EXA1 && dist(h, C) > 15);
+    if (!one.length) return raw;
+    // Sept cercles par ligne, 8 y vers le centre à chaque fois
+    return one.flatMap((o) => [0, 1, 2, 3, 4, 5, 6].map((k) => {
+      const n = dist(o, C), due = o.t + 1.02 * k, p = { x: o.x + (C.x - o.x) / n * 8 * k, y: o.y + (C.y - o.y) / n * 8 * k };
+      return { ...o, ...p, ab: k ? A.EXA : A.EXA1, t: raw.find((h) => Math.abs(h.t - due) < 0.35 && dist(h, p) < 1.5)?.t ?? due };
+    })).filter((h) => h.t < end + 1).sort((a, b) => a.t - b.t);
+  };
+
   const analyze = (key) => (pull) => {
     const x0 = TOP.context(pull, key), k = tools(x0), { d, P, ids, inWin } = x0;
     x0.roster(-0.5);
@@ -214,14 +239,26 @@
     const tDone = RUN[key](x0, k);
     const once = (l) => { const s = new Set(); return l.filter((h) => { const q = `${h.t.toFixed(1)}|${Math.round(h.x)}|${Math.round(h.y)}|${h.tgt && [A.WC_PROTEAN, A.METEOR_SPREAD, A.GALE, A.DIVE_TANK].includes(h.ab) ? h.tgt : ''}`; return Number.isFinite(h.x) && !s.has(q) && s.add(q); }); };
     const shots = (abs) => once(d.hits.filter((h) => abs.includes(h.ab) && inWin(h, -1, 70)));
+    const arrow = rows(shots([A.ARROW1, A.ARROW2]), d.end), exa = flares(shots([A.EXA1, A.EXA]), d.end), pud = shots([A.PUDDLE6]);
+    const { circle, ray, any } = TOP.depth, waves = (l, abs, shape) => {
+      const out = [];
+      for (const h of l) { const w = out.at(-1); if (w && h.t - w.t < 0.25) w.l.push(h); else out.push({ t: h.t, l: [h] }); }
+      return out.filter((w) => x0.reached(w.t + 0.3)).map((w) => ({ t: w.t, depth: any(w.l.map(shape)), hit: x0.struckBy(abs, w.t - 0.3, w.t + 0.3) }));
+    };
+    x0.settle([
+      ...waves(arrow, [A.ARROW1, A.ARROW2], (h) => ray(h, h.h, h.ab === A.ARROW1 ? 5 : 2.5)),
+      ...waves(exa, [A.EXA1, A.EXA], (h) => circle(h, 8)), ...waves(pud, [A.PUDDLE6], (h) => circle(h, 6)),
+    ]);
     // Comètes et météore : de leur apparition (ou du premier coup reçu) à leur mort
     const rocks = Object.keys(d.npcs).filter((id) => [N.METEOR, N.COMET].includes(d.npcs[id].base) && d.pos[id]?.length).map((id) => ({ x: d.pos[id][0].x, y: d.pos[id][0].y, big: d.npcs[id].base === N.METEOR, a: d.pos[id][0].t, b: d.gone[id] ?? 15.5 }));
-    return { ...x0, rocks, shots: { arrow: shots([A.ARROW1, A.ARROW2]), exa: shots([A.EXA1, A.EXA]), pud: shots([A.PUDDLE6]), big: shots([A.METEOR_PUDDLE]), wc: shots([A.WC_PROTEAN]), charge: shots([A.WC_CHARGE]), gale: shots([A.GALE]), tb: shots([A.DIVE_TANK]), stk: shots([A.DIVE_STACK, A.METEOR_STACK]), spread: shots([A.METEOR_SPREAD]), flare: shots([A.METEOR_FLARE]) },
+    const other = (PLAN[key]?.list || []).map(([, , on, when]) => !x0.follows(when, (id) => on[P[id].seat] && { x: C.x + on[P[id].seat][0], y: C.y + on[P[id].seat][1] }));
+    if (other[0]) for (const id of ids) P[id].seat2 = '–';
+    return { ...x0, rocks, other: other.some(Boolean), others: other, shots: { arrow, exa, pud, big: shots([A.METEOR_PUDDLE]), wc: shots([A.WC_PROTEAN]), charge: shots([A.WC_CHARGE]), gale: shots([A.GALE]), tb: shots([A.DIVE_TANK]), stk: shots([A.DIVE_STACK, A.METEOR_STACK]), spread: shots([A.METEOR_SPREAD]), flare: shots([A.METEOR_FLARE]) },
       ...x0.finish(tDone, { planned: (x) => key === 'magic' && P[x.id].role === 'tank' && x.ab === A.MAGIC }) };
   };
 
   const expected = (r, id, t) => {
-    const s = r.P[id].seat, w = s && PLAN[r.key]?.list.find(([a, b]) => t >= a && t <= b);
+    const s = r.P[id].seat, w = s && PLAN[r.key]?.list.find(([a, b], i) => t >= a && t <= b && !r.others[i]);
     return w ? { x: C.x + w[2][s][0], y: C.y + w[2][s][1] } : null;
   };
 
@@ -246,7 +283,7 @@
     for (const q of r.rocks) if (hot(q.a, q.b)) { circle(q, q.big ? 2.4 : 1.6, 'rgba(170,140,110,.55)', '#c9a27a', 1.5); text(q.big ? 'Météore' : 'Comète', pt(q)[0], pt(q)[1], '#fff', 10); }
   };
 
-  const place = ['Place', (p) => p.seat || '–'], oops = ['Touché par', (p) => [...new Set(p.oops)].join(', ') || '–'], wave = ['Wave Cannon', (p) => (p.wave ? `vague ${p.wave}` : '–')];
+  const place = ['Place', (p) => p.seat2 || p.seat || '–'], oops = ['Touché par', (p) => [...new Set(p.oops)].join(', ') || '–'], wave = ['Wave Cannon', (p) => (p.wave ? `vague ${p.wave}` : '–')];
   const COLS = {
     arrow1: [['Cosmo Memory', (p) => p.cover.memory || '–'], oops], cannon1: [place, wave, oops], arrow2: [place, wave, oops], cannon2: [oops],
     meteor: [place, ['Fin', (p) => (p.flare ? 'flare' : 'stack')], oops], magic: [['Magic Number 1', (p) => p.cover.magic1 || '–'], ['Magic Number 2', (p) => p.cover.magic2 || '–']],

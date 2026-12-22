@@ -11,7 +11,7 @@
 
   const analyze = (pull) => {
     const x0 = TOP.context(pull, 'synergy');
-    const { d, P, ids, at, alive, base, npcAt, hitsOf, inWin, uniq, nm, reached, add, na, roster, glitchCheck, fellAfter, finish } = x0;
+    const { d, P, ids, at, alive, base, npcAt, hitsOf, inWin, uniq, nm, reached, add, na, roster, glitchCheck, fellAfter, settle, struckBy, finish } = x0;
     for (const id of ids) Object.assign(P[id], { side: null, row: null, prey: false, plan: null, group: null });
     roster();
 
@@ -123,6 +123,13 @@
     if (slashed.length) add('blades', tBlade, 'Efficient Bladework', 'fail', `${nm(slashed)} dans le cercle d’un clone (10 y).`, slashed);
     else if (reached(tBlade + 0.3)) add('blades', tBlade, 'Efficient Bladework', 'ok', 'Personne touché.');
     else na('blades', 28.45, 'Efficient Bladework');
+
+    const { circle, ray, any } = TOP.depth;
+    settle([
+      zones.length === 2 && reached(tDodge + 0.4) && { t: tDodge, depth: any(zones.map(TOP.arms.depth)), hit: struckBy(TOP.arms.HITS, 8.5, 13) },
+      F && reached(tLaser + 0.3) && { t: tLaser, depth: ray(polar(F, 0, 24), ang(F.eye) + Math.PI, 8), hit: struckBy([A.LASER], 12, 26) },
+      blades.length === 5 && reached(tBlade + 0.3) && { t: tBlade, depth: any(blades.map((b) => circle(b, 10))), hit: struckBy([A.BLADEWORK], 25.5, 31) },
+    ].filter(Boolean));
 
     return { ...x0, F, FK, eye, pairs, glitch, zones, tDodge, tFire, tLaser, tPush, tStack, tBlade, blades, preys, spotOf, bad: (id, t) => x0.has(id, S.VULN, t), ...finish(29) };
   };

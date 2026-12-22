@@ -1,6 +1,6 @@
 <!doctype html><html lang="fr"><meta charset="utf-8"><title>Tests TOP</title>
 <body style="font:15px monospace;background:#10151b;color:#e6ebef"><pre id="o"></pre>
-<script src="js/data.js?v=3"></script><script src="js/parser.js?v=3"></script><script src="js/core.js?v=3"></script><script src="js/synergy.js?v=3"></script><script src="js/hello3.js?v=3"></script><script src="js/monitors.js?v=3"></script><script src="js/delta.js?v=3"></script><script src="js/sigma.js?v=3"></script><script src="js/omega.js?v=3"></script><script src="js/p6.js?v=3"></script><script src="js/fflogs.js?v=3"></script><script src="js/demo.js?v=3"></script><script src="js/demo2.js?v=3"></script>
+<script src="js/data.js?v=4"></script><script src="js/parser.js?v=4"></script><script src="js/core.js?v=4"></script><script src="js/synergy.js?v=4"></script><script src="js/hello3.js?v=4"></script><script src="js/monitors.js?v=4"></script><script src="js/delta.js?v=4"></script><script src="js/sigma.js?v=4"></script><script src="js/omega.js?v=4"></script><script src="js/p6.js?v=4"></script><script src="js/fflogs.js?v=4"></script><script src="js/demo.js?v=4"></script><script src="js/demo2.js?v=4"></script>
 <script>
 const out = []; let ko = 0;
 const ok = (n, c) => { if (!c) ko++; out.push(`${c ? 'ok  ' : 'KO  '} ${n}`); };
@@ -178,6 +178,27 @@ for (const k of Object.keys(TOP.SCENARIOS)) {
   ok('dynamis : la perte de l’ancien statut ne remet pas le compte à zéro', n.J === 2);
   TOP.trackDynamis(line('30', '', 'D74', '', '', 'BB', '', 'J', '', '00'), n, s);
   ok('dynamis : la perte du dernier statut le remet à zéro', n.J === undefined);
+}
+{
+  // Ce que FFLogs ne donne pas toujours : joueur déjà mort, positions absentes, unités à leur place d'avant.
+  const again = (p, key, f) => { const c = p.trios[key]; return TOP.MECHS[key].analyze({ ...p, trios: { ...p.trios, [key]: { ...c, raw: c.raw.map((l) => f(l.split('|'), l)).filter(Boolean) } } }); };
+  for (const [k, key] of [['monitors-propre', 'monitors'], ['synergy-propre', 'synergy'], ['hello3-propre', 'hello3'], ['propre', 'delta'], ['sigma-propre', 'sigma'], ['omega-propre', 'omega'], ['magic-propre', 'cannon1']]) {
+    const [p, r0] = viaFflogs(k, {}), v = r0.ids[2] || Object.keys(p.players)[2];
+    let r = null; try { r = again(p, key, (f, l) => (f[0] === '38' || !l.includes(v) ? l : null)); } catch (e) { out.push(e.stack); }
+    ok(`${key} : un joueur absent du log ne fait pas échouer l’analyse`, !!r && !r.alive(v, 10) && r.checks.some((c) => c.id === 'roster' && c.players.includes(v)));
+  }
+  const [s] = viaFflogs('synergy-propre', {}), c0 = TOP.time(s.trios.synergy.raw.find((l) => /^2[12]\|/.test(l) && l.split('|')[4] === TOP.MECHS.synergy.cast).split('|')[1]);
+  const r = again(s, 'synergy', (f, l) => { const t = (TOP.time(f[1]) - c0) / 1000; return f[0] === '39' && f[2][0] === '1' && t > 1 && t < 16 ? null : l; });
+  const spots = r.ids.map((id) => r.at(id, r.tDodge));
+  ok('positions estimées : personne n’est dessiné dans une zone qui ne l’a pas touché', r.zones.length === 2 && spots.every((q) => q.est && !r.zones.some((z) => TOP.arms.inside(z, q))));
+  const [m] = viaFflogs('magic-propre', {}), clean = again(m, 'arrow1', (f, l) => l);
+  const stale = again(m, 'arrow1', (f, l) => { if (f[4] !== TOP.A.ARROW2 || !/^2[12]$/.test(f[0])) return l; f[40] = '100'; f[41] = '100'; f[43] = '1'; return f.join('|'); });
+  const rows = (q) => q.shots.arrow.map((h) => `${h.t.toFixed(1)} ${h.x} ${h.y}`).join();
+  ok('Cosmo Arrow : lignes redessinées même si le log donne de mauvaises places', rows(clean) === rows(stale) && clean.shots.arrow.length > 20);
+  const [q, q0] = viaFflogs('monitors-propre', {}), flip = (f, i) => { if (f[i]) f[i] = String(200 - f[i]); };
+  const other = again(q, 'monitors', (f) => { if (f[0] === '39' && f[2][0] === '1') flip(f, 10); if (/^2[12]$/.test(f[0]) && f[6][0] === '1') flip(f, 30); return f.join('|'); });
+  ok('placement LPDU masqué quand le groupe se place autrement', !q0.other && other.other && other.ids.every((id) => !TOP.MECHS.monitors.expected(other, id, 20)));
+  ok('noms de job : uniques, même avec un job en double', new Set(r.ids.map((id) => r.P[id].tag)).size === 8);
 }
 (async () => {
   // Reprise d'un log en cours d'écriture : deux lectures doivent donner le même résultat qu'une seule.

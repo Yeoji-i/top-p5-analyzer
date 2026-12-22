@@ -7,7 +7,7 @@
 
   const analyze = (pull) => {
     const x0 = TOP.context(pull, 'delta');
-    const { d, P, ids, at, alive, has, base, npcAt, hitsOf, inWin, uniq, nm, reached, add, na, roster, helloWorld, finish } = x0;
+    const { d, P, ids, at, alive, has, base, npcAt, hitsOf, inWin, uniq, nm, reached, add, na, roster, helloWorld, settle, struckBy, finish } = x0;
     for (const id of ids) Object.assign(P[id], { fist: null, line: null, side: null, arm: null });
 
     // --- Repère ---
@@ -272,6 +272,11 @@
       const free = [...near.slice(1), ...far.slice(1)].flatMap((s) => s.ids).filter((id) => P[id].color === 'blue' && !P[id].hw);
       return free.length ? { ids: free, text: `${nm(free)} (bleu sans debuff) a pris un saut destiné aux verts` } : null;
     });
+
+    settle([
+      ...arms.flatMap((a) => [0, 1, 2, 3, 4, 5].map((k) => ({ t: a.t + 2.5 + 0.58 * k, depth: TOP.depth.ray(a, a.h + a.rot * k, 4), hit: new Set(d.hits.filter((h) => h.id === a.id && P[h.tgt] && Math.abs(h.t - a.t - 2.5 - 0.58 * k) < 0.35).map((h) => h.tgt)) }))),
+      swivel && { t: swivel.t1, depth: TOP.depth.cone(swivel, swivel.h, swivel.half), hit: struckBy([A.SWIVEL_R, A.SWIVEL_L], 30, 99) },
+    ].filter((q) => q && reached(q.t + 0.3)));
 
     return { ...x0, F, pairs, fists, tFists, tBoom, tAct, arms, armUnits, beetle, final, eyeUnit, holder, bossMon, swivel, near, far, bdT,
              bdHit: bd[0]?.t ?? null, pileT: d.hits.find((h) => h.ab === A.PILE)?.t ?? null, monT: mh[0]?.t ?? null, swaps, ...finish(50) };

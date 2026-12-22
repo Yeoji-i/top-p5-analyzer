@@ -34,6 +34,14 @@ Clavier : espace pour lire ou mettre en pause, flèches pour avancer de 0,25 s (
 - Les verdicts reposent sur les faits du log (qui a été touché par quoi), pas sur l'écart au placement LPDU. Le placement n'est qu'un repère visuel.
 - ACT écrit une mort environ 2 s après la chute des PV à zéro : elle est ramenée à cet instant. FFLogs contient des morts fausses ou en double (un joueur qui agit encore après) : elles sont ignorées.
 
+### Positions estimées
+
+- FFLogs ne donne une position que lorsqu'un joueur agit ou est touché. Boss inciblable, l'écart entre deux positions dépasse souvent 4 s (Party Synergy, Sigma). Le trajet entre les deux est une supposition.
+- Quand cette supposition contredit le log (joueur dessiné dans une zone sans être touché, ou l'inverse), il est déplacé à l'endroit cohérent le plus proche. Une position mesurée ne bouge jamais, et une position estimée ne change aucun verdict. Le replay montre ces joueurs pâles, à contour pointillé.
+- Contrôle sur les pulls publics : zones de P2, P3, P5 et P6 d'accord avec les positions mesurées, hors quelques cas isolés près des bords. Aucun joueur touché n'est hors de la zone.
+- Lignes de Cosmo Arrow et cercles d'exaflares : le log prête parfois aux unités leur place d'avant. Le motif étant fixe, il est redessiné à partir des premiers tirs.
+- Placement LPDU des moniteurs (P3) et de la P6 : masqué quand le groupe se place autrement (écart médian de plus de 5,5 y), par exemple 18 pulls sur 42 pour les moniteurs.
+
 ### P5
 
 - Timings et enchaînement calés sur un kill réel vu sur FFLogs (décembre 2026) : tethers +3,1 s, activation +21 s, moniteurs +33,6 s, Hello, World +47,2 s après le cast. Sigma : paires +3,1 s, Wave Cannon +22,4 s, Discharger +30,9 s, tours +34,9 s, Steel ou Blizzard +52 s, Hello, World +59,2 s. Omega : esquives +18,4 s et +22,5 s, Hello, World +35,1 s et +53,2 s, moniteurs +35,7 s, Blaster +51,5 s.

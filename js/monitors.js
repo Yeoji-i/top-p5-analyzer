@@ -9,9 +9,11 @@
   const side = (h, k) => h + (k === 'R' ? -90 : 90) * D;
   const covers = (m, p) => dot(sub(p, m), dir(m.h)) > 0;
 
+  const place = (seat, sx) => { const s = SEAT[seat]; return s ? { x: C.x + s[0] * sx, y: C.y + s[1] } : null; };
+
   const analyze = (pull) => {
     const x0 = TOP.context(pull, 'monitors');
-    const { d, P, ids, at, alive, hitsOf, inWin, uniq, nm, reached, add, na, roster, finish } = x0;
+    const { d, P, ids, at, alive, hitsOf, inWin, uniq, nm, reached, add, na, roster, follows, finish } = x0;
     for (const id of ids) Object.assign(P[id], { monitor: null, seat: null, count: null });
     roster();
     for (const g of d.gains) if (P[g.id] && (g.st === S.MON_R || g.st === S.MON_L) && inWin(g, 4, 18)) { P[g.id].monitor = g.st === S.MON_R ? 'R' : 'L'; P[g.id].tMon ??= g.t; }
@@ -48,12 +50,12 @@
       const odd = B.map((b) => ({ b, l: up.filter((id) => id !== b.id && covers(b, at(id, t))) })).filter((q) => q.l.length !== 2);
       if (parts.length && odd.length) add('cover', t + 0.01, 'Orientation', 'warn', `Chaque moniteur doit couvrir deux joueurs : ${odd.map(({ b, l }) => `${name(b)} en couvre ${l.length}${l.length ? ` (${nm(l)})` : ''}`).join(' ; ')}.`, odd.map((q) => q.b.id).filter(Boolean));
     } else na('monitors', 21.6, 'Moniteurs');
-    return { ...x0, boss, holders, sx, beams, tHit: t, ...finish(22.5) };
+    const other = !!boss && !follows(t, (id) => place(P[id].seat, sx));
+    return { ...x0, boss, other, holders, sx, beams, tHit: t, ...finish(22.5) };
   };
 
   const expected = (r, id, t) => {
-    const s = SEAT[r.P[id].seat];
-    return s && t > r.boss.t + 1.5 && t < r.tHit + 1 ? { x: C.x + s[0] * r.sx, y: C.y + s[1] } : null;
+    return r.boss && !r.other && t > r.boss.t + 1.5 && t < r.tHit + 1 ? place(r.P[id].seat, r.sx) : null;
   };
 
   const under = (r, t, { hot, ray, circle }) => {
