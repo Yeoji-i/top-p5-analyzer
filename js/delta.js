@@ -8,7 +8,7 @@
   const analyze = (pull) => {
     const x0 = TOP.context(pull, 'delta');
     const { d, P, ids, at, alive, has, base, npcAt, hitsOf, inWin, uniq, nm, reached, add, na, roster, helloWorld, settle, struckBy, finish } = x0;
-    for (const id of ids) Object.assign(P[id], { fist: null, line: null, side: null, arm: null });
+    for (const id of ids) Object.assign(P[id], { fist: null, line: null, side: null, arm: null, start: null });
 
     // --- Repère ---
     const beetle = npcAt(N.BEETLE, [A.SWIVEL_R, A.SWIVEL_L, A.SPAWN_FISTS]);
@@ -101,6 +101,11 @@
         const [inn, out] = two[0].off <= two[1].off ? two : [two[1], two[0]];
         inn.line = 'inner'; out.line = 'outer';
         two.forEach((q) => q.ids.forEach((id) => { P[id].line = q.line; }));
+        // Sans les poings (FFLogs), l'ordre nord-sud d'avant swap se lit sur la ligne elle-même.
+        if (tFists === null) {
+          const z = inn.ids.map((id) => at(id, 12) && F.loc(at(id, 12)).z);
+          if (z.every(Number.isFinite) && Math.abs(z[0] - z[1]) > 2) inn.ids.forEach((id, i) => { P[id].start = z[i] < z[1 - i] ? 'N' : 'S'; });
+        }
         const nb = (id) => out.ids.find((o) => P[o].side === P[id].side);
         const need = inn.ids.some((id) => P[id].fist && P[id].fist === P[nb(id)].fist);
         if (tFists !== null) {
@@ -282,7 +287,7 @@
              bdHit: bd[0]?.t ?? null, pileT: d.hits.find((h) => h.ab === A.PILE)?.t ?? null, monT: mh[0]?.t ?? null, swaps, ...finish(50) };
   };
 
-  // Placement type de la strat LPDU, réglé sur 38 Delta réussis de pulls européens, pour comparer dans le replay.
+  // Placement type de la strat LPDU, pour comparer dans le replay : toolbox LPDU jusqu'aux poings, puis réglé sur 38 Delta réussis de pulls européens.
   const expected = (r, id, t) => {
     const p = r.P[id], F = r.F;
     if (!F || !p.color || !p.side || t < 5) return null;
@@ -294,13 +299,15 @@
       const b = a - (u ? u.spin : 0) * 3 * D;
       return { x: C.x + 19 * dir(b).x, y: C.y + 19 * dir(b).y };
     };
-    if (t < (r.tFists ?? 11.4) + 0.5) {
+    // Étapes 4 et 5 de la toolbox LPDU : verts extérieurs sur les repères, bleus extérieurs serrés contre Beetle,
+    // paires intérieures à 4 y de l'axe. Les groupes réels tiennent la ligne environ 2 s après l'apparition des poings.
+    if (t < (r.tFists ?? 11.4) + 2) {
       const s = startSide(r, id) === 'N' ? -1 : 1;
-      return green ? F.at(inner ? 6.5 : 13, 9.5 * s) : F.at(inner ? -6.5 : -13.5, 8 * s);
+      return green ? (inner ? F.at(6.2, 4 * s) : F.at(11.3, 9.3 * s)) : inner ? F.at(-8.5, 4 * s) : F.at(-13.4, 2 * s);
     }
-    // Les verts se rangent sur les deux repères. Les bleus extérieurs se serrent au milieu, les intérieurs les encadrent
-    // de loin pour casser leur tether dès qu'il s'active, puis rejoignent leur poing.
-    if (t < r.tBoom + 0.1) return green ? F.at(10, 10 * z) : F.at(-13.5, (!inner ? 2.6 : t < r.tAct + 0.2 ? 7 : 3.9) * z);
+    // Étapes 6 à 9 : les verts se rangent sur les deux repères. Les bleus extérieurs ne bougent pas, les intérieurs les encadrent
+    // d'assez loin pour casser leur tether dès qu'il s'active, puis rejoignent leur poing.
+    if (t < r.tBoom + 0.1) return green ? F.at(9.7, 9.5 * z) : F.at(-13.4, (!inner ? 2 : t < r.tAct + 0.2 ? 5.7 : 3.2) * z);
     const tBait = r.arms[0]?.t ?? 28.6;
     if (t < Math.max(tBait, r.bdHit ?? 28.8)) {
       if (green) return inner ? bait(z > 0 ? 3 : 0) : bait(z > 0 ? 4 : 5);
@@ -324,6 +331,7 @@
   // Côté d'avant swap
   const startSide = (r, id) => {
     const p = r.P[id];
+    if (p.start) return p.start;
     const sw = r.swaps.find((s) => s.need && s.ids.includes(id));
     return sw ? (p.side === 'N' ? 'S' : 'N') : p.side;
   };
