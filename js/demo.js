@@ -281,27 +281,27 @@
     const pol = (h, a, r) => { const v = dirv(h - a * D); return { x: 100 + r * v.x, y: 100 + r * v.y }; };
     const remote = glitch === 'remote';
     const pairs = [[0, 4], [1, 5], [2, 6], [3, 7]];
-    const mate = (i) => (i + 4) % 8;
     const prey = [0, 4, 2, 6, 1, 7];
     const spot = { 0: 0, 4: 180, 2: 270, 6: 90, 5: 315, 1: 135, 3: 45, 7: 225 };
 
     // Tours : chaque joueur suit le repère au sol où il se trouvait.
-    const TW = remote ? [['N', 0, 2, '12'], ['E', 72, 1, 'D'], ['SE', 144, 2, 'C4'], ['SO', 216, 2, 'B3'], ['O', 288, 1, 'A']]
+    const TW = remote ? [['N', 0, 2, '12'], ['E', 90, 1, 'D'], ['SE', 135, 2, 'C4'], ['SO', 225, 2, 'B3'], ['O', 270, 1, 'A']]
       : [['NO', 337.5, 1, '1'], ['NE', 22.5, 1, '2'], ['E', 112.5, 2, 'D4'], ['SE', 157.5, 1, 'C'], ['SO', 202.5, 1, 'B'], ['O', 247.5, 2, 'A3']];
-    const towers = TW.map(([name, a, need, who]) => ({ name, need, who, ...pol(north + (flip ? Math.PI : 0), a, 16) }));
+    const towers = TW.map(([name, a, need, who]) => ({ name, need, who, ...pol(north + (flip ? Math.PI : 0), a, 17) }));
     const markOf = (i) => 'A1B2C3D4'[Math.round((((180 - northDeg + spot[i]) % 360) + 360) % 360 / 45) % 8];
     const towerOf = (i) => {
       if (kind === 'sigma-tours' && markOf(i) === '2') return towers.find((w) => w.name === 'O');
       return towers.find((w) => w.who.includes(markOf(i)));
     };
-    const stand = (i) => { // au bord de la tour opposé au partenaire en Remote
-      const w = towerOf(i), o = towerOf(mate(i));
-      const n = dst(w, o);
-      return remote ? { x: w.x + 2.5 * (w.x - o.x) / n, y: w.y + 2.5 * (w.y - o.y) / n } : { x: w.x, y: w.y };
+    // En Remote, contre le mur : [angle, rayon] depuis le nord des tours.
+    const WALL = { 1: [3.8, 18.2], 2: [-3.8, 18.2], A: [-87, 18.7], D: [87, 18.7], 3: [-139.5, 18.9], B: [-132.2, 18.8], C: [132.2, 18.8], 4: [139.5, 18.9] };
+    const stand = (i) => {
+      const w = towerOf(i), k = markOf(i);
+      return remote ? pol(north + (flip ? Math.PI : 0), ...(w.who.includes(k) ? WALL[k] : [-85, 19])) : { x: w.x, y: w.y };
     };
 
     // Fin : [côté, angle dans le sens du laser, rayon], côté 180 = sud, où part le laser.
-    const seat = { 5: [180, 86, 10], 2: [180, 0, 10], 6: [180, 79, 19], 4: [180, 98, 19], 7: [180, 0, 19], 3: [0, 0, 19], 0: [0, 45, 19], 1: [0, -45, 19] };
+    const seat = { 5: [180, 87, 10], 2: [180, 0, 10], 6: [180, 79, 19], 4: [180, 102, 19], 7: [180, 0, 19], 3: [0, 0, 19], 0: [0, 45, 19], 1: [0, -45, 19] };
     const T_LASER = 49, T_DOUBLE = 52;
     const last = (i, t) => {
       const [side, goal, r] = seat[i];
@@ -317,9 +317,9 @@
     const W = {};
     const xy = (p) => [p.x, p.y];
     pairs.forEach(([a, b], k) => [a, b].forEach((i, side) => {
-      const z = 18 - 2.6 * k, x = side ? 2 : -2;
+      const z = 18.6 - 2.5 * k, x = side ? 3 : -3;
       const col = pol(north, Math.atan2(x, z) / D, Math.hypot(x, z));
-      const wide = kind === 'sigma-distance' && i === 4 ? 13 : remote ? 19 : 11;
+      const wide = kind === 'sigma-distance' && i === 4 ? 13 : remote ? 19 : 12.2;
       const s = pol(north, spot[i], wide), g = stand(i), n = Math.hypot(g.x - 100, g.y - 100);
       const pre = { x: 100 + (g.x - 100) * (n - 13) / n, y: 100 + (g.y - 100) * (n - 13) / n };
       W[i] = [[-6, ...xy(pol(0, i * 45, 5))], [4, ...xy(pol(0, i * 45, 5))], [9, ...xy(col)], [14.3, ...xy(col)], [20, ...xy(s)], [25.4, ...xy(s)],
@@ -441,8 +441,8 @@
     // Rôles : 0 et 3 d'abord, 4 et 1 ensuite. 4 a 2 stacks et Second in Line : il doit prendre un moniteur.
     const wrong = kind === 'omega-moniteur';
     const cw = (north, a, r) => at(north - a, r);
-    const seat1 = { 0: [180, 10], 3: [94.5, 10], 1: [-94.5, 19], [wrong ? 4 : 7]: [94.5, 19], 5: [171, 19], 6: [189, 19], [wrong ? 7 : 4]: [45, 15], 2: [-45, 15] };
-    const seat2 = { 4: [180, 10], 1: [90, 10], 0: kind === 'omega-blaster' ? [-60, 19] : [-90, 19], 2: [90, 19], 5: [170, 19], 6: [190, 19], 3: [34, 18.9], 7: [-34, 18.9] };
+    const seat1 = { 0: [180, 10], 3: [97.5, 10], 1: [-94, 19], [wrong ? 4 : 7]: [94, 19], 5: [166, 19], 6: [194, 19], [wrong ? 7 : 4]: [45, 13.3], 2: [-45, 13.3] };
+    const seat2 = { 4: [180, 10], 1: [90, 10], 0: kind === 'omega-blaster' ? [-60, 19] : [-90, 19], 2: [90, 19], 5: [166, 19], 6: [194, 19], 3: [26, 18.8], 7: [-26, 18.8] };
     const W = {};
     const xy = (p) => [p.x, p.y];
     roster.forEach((_, i) => {

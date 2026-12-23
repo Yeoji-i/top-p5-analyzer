@@ -7,13 +7,15 @@
   const DIR8 = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
   const SYMBOL = { circle: '○ Rond', cross: '✕ Croix', triangle: '△ Triangle', square: '□ Carré' };
   const LINE = ['cross', 'square', 'circle', 'triangle']; // ordre de la ligne en LPDU, d'Omega vers le centre
-  const TOWER_R = 16; // distance des tours au centre
+  const TOWER_R = 17; // distance des tours au centre, d'après 13 passages réussis en Mid Glitch
   const MARK = ['A', 'B', 'C', 'D', '1', '2', '3', '4'];
   // Tour de chaque repère (macro LPDU), selon le nombre de tours.
   const TOWER_OF = {
     5: { 1: 'N', 2: 'N', A: 'O', D: 'E', B: 'SO', 3: 'SO', C: 'SE', 4: 'SE' },
     6: { 1: 'NO', 2: 'NE', A: 'O', 3: 'O', D: 'E', 4: 'E', B: 'SO', C: 'SE' },
   };
+  // Remote Glitch, étape 31 de la toolbox : place de chaque repère contre le mur, dans sa tour. Paires à 34 y ou plus.
+  const REMOTE = { 1: [1.2, -18.2], 2: [-1.2, -18.2], A: [-18.7, -1], D: [18.7, -1], 3: [-12.3, 14.4], B: [-13.9, 12.6], C: [13.9, 12.6], 4: [12.3, 14.4] };
   // Angle en degrés, sens horaire depuis le nord du repère F.
   const cw = (F, p) => { const l = F.loc(p); return Math.atan2(l.x, -l.z) / D; };
   const to8 = (a) => DIR8[((Math.round(a / 45) % 8) + 8) % 8];
@@ -224,11 +226,11 @@
     if (F2 && rear && tEnd > 50) {
       const free = [];
       for (const id of ids) {
-        if (P[id].hw === 'near') role[id] = { s: 180, a: 86, r: 10 };
+        if (P[id].hw === 'near') role[id] = { s: 180, a: 87, r: 10 };
         else if (P[id].hw === 'far') role[id] = { s: F2.loc(at(id, tEnd) || C).z < 0 ? 0 : 180, a: 0, r: 10 }; // des deux côtés, les sauts sont les mêmes
         else if (alive(id, tEnd)) free.push(id);
       }
-      const seats = [[0, 0], [0, 45], [0, -45], [180, 0], [180, 79], [180, 98]].map(([s, a]) => ({ s, a, r: 19 }));
+      const seats = [[0, 0], [0, 45], [0, -45], [180, 0], [180, 79], [180, 102]].map(([s, a]) => ({ s, a, r: 19 }));
       Object.assign(role, nearest(free, seats, (id) => at(id, tEnd) || C, (q) => polar(F2, q.s - rear.rot * q.a, q.r)));
     }
 
@@ -242,7 +244,7 @@
     return { ...x0, F, F2, FT, pairs, glitch, armsA, armsB, tPrey, tWave, tPush, tTower, towers, plan, rear, dbl: dbl && { ...dbl, steel, t1: tDbl }, near, far, tHW, role, bad: (id, t) => has(id, S.VULN, t), ...finish(61) };
   };
 
-  // Placement type de la strat LPDU, pour comparer dans le replay.
+  // Placement type de la strat LPDU (toolbox), pour comparer dans le replay.
   const expected = (r, id, t) => {
     const p = r.P[id];
     if (t < (r.tTower ?? 34.9) + 0.3) {
@@ -251,15 +253,14 @@
         const k = LINE.indexOf(p.color);
         if (k < 0 || !p.partner) return null;
         const x = (q) => r.F.loc(r.at(q, Math.min(r.tPrey ?? 13.4, r.end)) || C).x;
-        return r.F.at(x(id) <= x(p.partner) ? -2 : 2, -(18 - 2.6 * k));
+        return r.F.at(x(id) <= x(p.partner) ? -3 : 3, -(18.6 - 2.5 * k));
       }
       if (p.spot === null) return null;
-      if (!r.towers.length || t < r.towers[0].t + 0.5) return polar(r.F, p.spot, r.glitch === 'mid' ? 11 : 19);
+      if (!r.towers.length || t < r.towers[0].t + 0.5) return polar(r.F, p.spot, r.glitch === 'mid' ? 12.2 : 19);
       const w = r.plan(id);
       if (!w) return null;
-      // En Remote, on se met au bord de la tour opposé à son partenaire.
-      const o = r.glitch === 'remote' && p.partner ? r.plan(p.partner) : null;
-      const g = o ? { x: w.x + 2.5 * (w.x - o.x) / dist(w, o), y: w.y + 2.5 * (w.y - o.y) / dist(w, o) } : { x: w.x, y: w.y };
+      // En Remote, contre le mur. En Mid, au milieu de la tour.
+      const g = r.glitch === 'remote' && r.towers.length === 5 ? r.FT.at(...REMOTE[p.mark]) : { x: w.x, y: w.y };
       if (t >= (r.tPush ?? 30.9)) return g;
       const n = dist(g, C), k = Math.max(0, n - 13) / n;
       return { x: C.x + (g.x - C.x) * k, y: C.y + (g.y - C.y) * k };

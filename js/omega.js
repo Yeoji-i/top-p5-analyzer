@@ -141,24 +141,24 @@
       if (!F || d.end < t - 4) return {};
       const te = Math.min(d.end, t), role = {}, free = [];
       const far = ids.find((id) => P[id].hw === 'far' && P[id].turn === turn);
-      const side = far && F.loc(at(far, te) || C).x < 0 ? -1 : 1, low = turn === 1 ? 94.5 : 90;
+      const side = far && F.loc(at(far, te) || C).x < 0 ? -1 : 1, low = turn === 1 ? 94 : 90;
       for (const id of ids) {
-        if (P[id].turn === turn && P[id].hw) role[id] = P[id].hw === 'near' ? { a: 180, r: 10 } : { a: side * low, r: 10 };
+        if (P[id].turn === turn && P[id].hw) role[id] = P[id].hw === 'near' ? { a: 180, r: 10 } : { a: side * (turn === 1 ? 97.5 : 90), r: 10 };
         else if (alive(id, te)) free.push(id);
       }
-      const near2 = turn === 1 ? 9 : 10;
+      const near2 = 14; // un peu moins que la toolbox : le deuxième saut Near ne doit pas revenir sur le porteur
       const seats = [[low, 19], [-low, 19], [180 - near2, 19], [180 + near2, 19], ...extra].map(([a, r]) => ({ a, r }));
       return Object.assign(role, nearest(free, seats, (id) => at(id, te) || C, (q) => polar(F, q.a, q.r)));
     };
     const t1 = one.near[0]?.t ?? one.far[0]?.t ?? 35.1, t2 = two.near[0]?.t ?? two.far[0]?.t ?? 53.2;
-    const role1 = plan(1, FM, t1, [[45, 15], [-45, 15]]), role2 = plan(2, FB, t2, [[34, 18.9], [-34, 18.9]]);
+    const role1 = plan(1, FM, t1, [[45, 13.3], [-45, 13.3]]), role2 = plan(2, FB, t2, [[26, 18.8], [-26, 18.8]]);
 
     settle(sets.filter((q) => q.zones.length === 4 && q.zones.every((z) => Number.isFinite(z.h + z.x + z.y)) && reached(q.t + 0.4)).map((q) => ({ t: q.t, depth: TOP.depth.any(q.zones.map(TOP.arms.depth)), hit: new Set(q.hits.map((h) => h.tgt)) })));
 
     return { ...x0, F: null, pairs: [], sets, one, two, near: [...one.near, ...two.near], far: [...one.far, ...two.far], stacks, know, mon, mh, FM, FB, beetle, carriers, blasts: bh, tBlast, t1, t2, role1, role2, ...finish(55.5) };
   };
 
-  // Placement type de la strat LPDU, pour comparer dans le replay.
+  // Placement type de la strat LPDU (toolbox, étapes 54 et 59), pour comparer dans le replay.
   const expected = (r, id, t) => {
     if (t < 9.5) return null;
     if (t < r.sets[0].t + 0.2) return r.sets[0].safe;
