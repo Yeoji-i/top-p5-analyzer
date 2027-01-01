@@ -40,6 +40,7 @@
   TOP.Replay = class {
     constructor(canvas, r, opts) {
       this.cv = canvas; this.r = r; this.opts = opts; this.t = 0;
+      this.blows = r.d.hits.filter((h) => h.dmg > 0 && r.P[h.tgt] && (TOP.ABILITY_NAMES[h.ab] || 'auto-attaque') !== 'auto-attaque');
       this.ro = new ResizeObserver(() => this.draw());
       this.ro.observe(canvas);
     }
@@ -141,6 +142,11 @@
         const tags = M.tags(r, p, t).filter(Boolean);
         if (tags.length) text(tags.join(' '), x, y + R + 9, '#fff', 11);
         g.globalAlpha = 1;
+      }
+      // Arrivée des dégâts, comme à l'écran en jeu : plus tard que le jugement, que montrent les zones
+      for (const h of this.blows) if (hot(h.land, h.land + 0.45)) {
+        const q = r.at(h.tgt, t), k = (t - h.land) / 0.45;
+        if (q) { const [x, y] = pt(q); g.globalAlpha = 1 - k * 0.8; g.beginPath(); g.arc(x, y, R + 3 + 9 * k, 0, 7); g.lineWidth = 3; g.strokeStyle = COL.danger; g.stroke(); g.globalAlpha = 1; }
       }
       // Marqueurs en jeu, par-dessus tout le monde
       if (opts.signs) for (const id of order) {

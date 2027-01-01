@@ -1,6 +1,6 @@
 <!doctype html><html lang="fr"><meta charset="utf-8"><title>Tests TOP</title>
 <body style="font:15px monospace;background:#10151b;color:#e6ebef"><pre id="o"></pre>
-<script src="js/data.js?v=11"></script><script src="js/parser.js?v=11"></script><script src="js/core.js?v=11"></script><script src="js/waymarks.js?v=11"></script><script src="js/recap.js?v=11"></script><script src="js/p1.js?v=11"></script><script src="js/synergy.js?v=11"></script><script src="js/hello3.js?v=11"></script><script src="js/monitors.js?v=11"></script><script src="js/p4.js?v=11"></script><script src="js/delta.js?v=11"></script><script src="js/sigma.js?v=11"></script><script src="js/omega.js?v=11"></script><script src="js/p6.js?v=11"></script><script src="js/fflogs.js?v=11"></script><script src="js/demo.js?v=11"></script><script src="js/demo2.js?v=11"></script><script src="js/demo3.js?v=11"></script>
+<script src="js/data.js?v=12"></script><script src="js/parser.js?v=12"></script><script src="js/core.js?v=12"></script><script src="js/waymarks.js?v=12"></script><script src="js/recap.js?v=12"></script><script src="js/p1.js?v=12"></script><script src="js/synergy.js?v=12"></script><script src="js/hello3.js?v=12"></script><script src="js/monitors.js?v=12"></script><script src="js/p4.js?v=12"></script><script src="js/delta.js?v=12"></script><script src="js/sigma.js?v=12"></script><script src="js/omega.js?v=12"></script><script src="js/p6.js?v=12"></script><script src="js/fflogs.js?v=12"></script><script src="js/demo.js?v=12"></script><script src="js/demo2.js?v=12"></script><script src="js/demo3.js?v=12"></script>
 <script>
 const out = []; let ko = 0;
 const ok = (n, c) => { if (!c) ko++; out.push(`${c ? 'ok  ' : 'KO  '} ${n}`); };
@@ -27,6 +27,14 @@ for (const eyeDeg of [135, 0, -60]) {
   const h = {}, L = (a, k, i) => TOP.trackSign(['29', '', a, k, '', '', i, ''], h);
   L('Add', '0', 'A'); L('Add', '0', 'B'); L('Delete', '0', 'A'); L('Add', '6', 'B');
   ok('marqueurs : un seul par joueur, déplacé sans être perdu', JSON.stringify(h) === '{"6":"B"}');
+}
+{
+  const log = TOP.demoLog('propre'), feed = (s) => { const p = new TOP.LogParser(); s.split('\n').forEach((l) => l && p.feed(l)); return TOP.MECHS.delta.analyze(p.pulls[0]); };
+  const r = feed(log), at = (o, i, t) => o.at(i, t), lost = r.booms.filter((b) => !r.ids.some((i) => TOP.geo.dist(at(r, i, 23.3), b) < 0.3)).length;
+  ok('poings : huit flaques, chacune sous un joueur, même loin du point d’apparition', r.booms.length === 8 && !lost && r.booms.some((b) => TOP.geo.dist(r.fists.find((f) => f.owner === b.by), b) > 2));
+  const [me, other] = r.ids, q = feed(log.replace(`|${TOP.SIM}|`, `|${me}|`)), L = TOP.LATE;
+  const same = (i, dt) => [25, 27, 30, 45].every((t) => TOP.geo.dist(at(q, i, t), at(r, i, t + dt)) < 0.1);
+  ok('positions : retard d’ACT retiré pour les autres, pas pour celui qui enregistre', same(other, L.net) && same(me, L.own.net) && r.d.hits.every((h) => h.land > h.t));
 }
 const near = (r, i, t, d) => { const e = TOP.MECHS.sigma.expected(r, i, t); return e && TOP.geo.dist(e, r.at(i, t)) < d; };
 for (const o of [{}, { glitch: 'mid', steel: true, rot: 1, northDeg: 45, f2Deg: -90 }, { flip: true, steel: true, northDeg: -90, f2Deg: 180 }, { glitch: 'mid', flip: true, rot: 1, northDeg: -45, f2Deg: 0 }]) {
@@ -137,6 +145,7 @@ for (const o of [{}, { start: -70, turn: -1 }]) {
 // --- FFLogs : un log simulé est traduit en événements FFLogs, avec les manques constatés sur un vrai rapport :
 // pas d'apparition d'acteurs, pas de position au début des casts, tours tirées depuis le centre, tethers cassés sans perte de statut,
 // début et fin d'un cast parfois attribués à deux acteurs.
+Object.assign(TOP.LATE, { net: 0, mem: 0 }); // les positions simulées sont exactes
 const toFflogs = (log) => {
   const JOB = { 19: 'Paladin', 21: 'Warrior', 24: 'WhiteMage', 40: 'Sage', 34: 'Samurai', 22: 'Dragoon', 38: 'Dancer', 42: 'Pictomancer' };
   const ids = {}, actors = [], events = [], num = (x) => (x === '' || x === undefined ? NaN : +x);
@@ -186,6 +195,7 @@ const viaFflogs = (k, o) => {
 };
 for (const k of Object.keys(TOP.SCENARIOS)) {
   const [, a] = run(k, {}), [p, b] = viaFflogs(k, {});
+  if (k === 'propre') ok('FFLogs : flaques des poings retrouvées sous leurs porteurs', b.booms.length === 8 && b.booms.every((q) => b.ids.some((i) => TOP.geo.dist(b.at(i, 23.3), q) < 0.3)) && new Set(b.booms.map((q) => q.x.toFixed(1) + q.y.toFixed(1))).size === 8);
   const diff = a.checks.filter((c) => b.checks.find((x) => x.id === c.id)?.status !== c.status).map((c) => c.id);
   ok(`fflogs ${k} : mêmes verdicts que le log ACT${diff.length ? ` (écart : ${diff})` : ''}`, !diff.length && b.verdict.title === a.verdict.title && b.deaths.length === a.deaths.length);
   const who = (r) => r.ids.map((i) => `${r.P[i].job}${r.P[i].hw}${r.P[i].before}${r.P[i].dynamis}${st(r).towers === 'ok' ? r.P[i].tower : ''}`).sort().join();

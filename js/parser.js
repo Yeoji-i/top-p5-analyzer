@@ -28,6 +28,7 @@
       this.players = {};
       this.marks = {};
       this.signs = {}; // le jeu les garde d'un pull à l'autre
+      this.me = null; // joueur qui enregistre le log
       this.armed = true;
       this.cur = null;
       this.cap = null;
@@ -38,6 +39,7 @@
       if (bar < 2 || bar > 3) return;
       const k = line.slice(0, bar);
       if (k === '01') return this.changeZone(line.split('|'));
+      if (k === '02') { this.me = line.split('|', 3)[2]; return; }
       if (this.zone !== TOP.ZONE) return;
 
       const p = this.cur;
@@ -110,7 +112,7 @@
       if (rank !== undefined && rank > p.rank) p.rank = rank;
       if (key) {
         if (this.cap) this.close(t);
-        this.cap = p.trios[key] = { cast: t, window: TOP.MECHS[key].window, until: null, done: false, raw: [line], marks: { ...this.marks }, signs: { ...this.signs }, npcs: { ...this.npcs }, dynamis: { ...p.dynamis } };
+        this.cap = p.trios[key] = { cast: t, window: TOP.MECHS[key].window, until: null, done: false, raw: [line], me: this.me, marks: { ...this.marks }, signs: { ...this.signs }, npcs: { ...this.npcs }, dynamis: { ...p.dynamis } };
       }
     }
 

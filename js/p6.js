@@ -265,18 +265,18 @@
   const under = (r, t, { hot, circle, ray, COL }) => {
     const q = r.shots, zone = (h, lead, tail, draw) => { if (hot(h.t - lead, h.t + tail)) draw(t > h.t - 0.25); };
     const on = (h) => (r.P[h.tgt] && r.at(h.tgt, Math.min(t, h.t))) || h;
-    for (const h of q.arrow) zone(h, h.ab === A.ARROW1 ? 4 : 1.9, 0.4, (now) => ray(h, h.h, h.ab === A.ARROW1 ? 5 : 2.5, 44, `rgba(255,140,70,${now ? 0.5 : 0.16})`));
-    for (const h of q.exa) zone(h, h.ab === A.EXA1 ? 4 : 1, 0.3, (now) => circle(h, 8, `rgba(255,140,70,${now ? 0.42 : 0.14})`));
-    for (const h of q.pud) zone(h, 2, 0.3, (now) => circle(h, 6, `rgba(255,107,98,${now ? 0.42 : 0.15})`));
-    for (const h of q.big) zone(h, 3, 0.3, (now) => circle(h, 10, `rgba(255,107,98,${now ? 0.42 : 0.15})`));
-    for (const h of q.wc) zone(h, 1, 0.4, (now) => ray(C, ang(sub(on(h), C)), 4, 44, `rgba(100,173,255,${now ? 0.4 : 0.14})`));
-    for (const h of q.charge) zone(h, 4, 0.4, (now) => { const far = r.d.hits.filter((x) => x.ab === h.ab && Math.abs(x.t - h.t) < 0.3 && r.P[x.tgt]).map((x) => r.at(x.tgt, h.t)).filter(Boolean).sort((a, b) => dist(b, C) - dist(a, C))[0]; if (far) ray(C, ang(sub(far, C)), 4, 44, `rgba(255,215,94,${now ? 0.4 : 0.13})`); });
-    for (const h of q.gale) zone(h, 1, 0.4, (now) => circle(on(h), 5, `rgba(255,107,98,${now ? 0.45 : 0.16})`));
-    for (const h of q.tb) zone(h, 2.4, 0.4, (now) => circle(on(h), 8, `rgba(255,107,98,${now ? 0.4 : 0.14})`));
-    for (const h of q.spread) zone(h, 1.5, 0.3, (now) => circle(on(h), 5, `rgba(255,181,71,${now ? 0.45 : 0.15})`));
-    for (const h of q.flare) zone(h, 6, 0.4, () => { for (const id of r.ids) { const p = r.P[id].flare && r.alive(id, t) && r.at(id, t); if (p) circle(p, 7, 'rgba(255,107,98,.05)', COL.danger, 1); } });
+    for (const h of q.arrow) zone(h, h.ab === A.ARROW1 ? 4 : 1.9, TOP.LAND, (now) => ray(h, h.h, h.ab === A.ARROW1 ? 5 : 2.5, 44, `rgba(255,140,70,${now ? 0.5 : 0.16})`));
+    for (const h of q.exa) zone(h, h.ab === A.EXA1 ? 4 : 1, TOP.LAND, (now) => circle(h, 8, `rgba(255,140,70,${now ? 0.42 : 0.14})`));
+    for (const h of q.pud) zone(h, 2, TOP.LAND, (now) => circle(h, 6, `rgba(255,107,98,${now ? 0.42 : 0.15})`));
+    for (const h of q.big) zone(h, 3, TOP.LAND, (now) => circle(h, 10, `rgba(255,107,98,${now ? 0.42 : 0.15})`));
+    for (const h of q.wc) zone(h, 1, TOP.LAND, (now) => ray(C, ang(sub(on(h), C)), 4, 44, `rgba(100,173,255,${now ? 0.4 : 0.14})`));
+    for (const h of q.charge) zone(h, 4, TOP.LAND, (now) => { const far = r.d.hits.filter((x) => x.ab === h.ab && Math.abs(x.t - h.t) < 0.3 && r.P[x.tgt]).map((x) => r.at(x.tgt, h.t)).filter(Boolean).sort((a, b) => dist(b, C) - dist(a, C))[0]; if (far) ray(C, ang(sub(far, C)), 4, 44, `rgba(255,215,94,${now ? 0.4 : 0.13})`); });
+    for (const h of q.gale) zone(h, 1, TOP.LAND, (now) => circle(on(h), 5, `rgba(255,107,98,${now ? 0.45 : 0.16})`));
+    for (const h of q.tb) zone(h, 2.4, TOP.LAND, (now) => circle(on(h), 8, `rgba(255,107,98,${now ? 0.4 : 0.14})`));
+    for (const h of q.spread) zone(h, 1.5, TOP.LAND, (now) => circle(on(h), 5, `rgba(255,181,71,${now ? 0.45 : 0.15})`));
+    for (const h of q.flare) zone(h, 6, TOP.LAND, () => { for (const id of r.ids) { const p = r.P[id].flare && r.alive(id, t) && r.at(id, t); if (p) circle(p, 7, 'rgba(255,107,98,.05)', COL.danger, 1); } });
     const st = q.stk[0];
-    if (st) zone(st, 2.4, 0.4, (now) => { const l = r.d.hits.filter((x) => x.ab === st.ab && Math.abs(x.t - st.t) < 0.3 && r.P[x.tgt]).map((x) => r.at(x.tgt, Math.min(t, st.t))).filter(Boolean); if (l.length) circle({ x: l.reduce((n, p) => n + p.x, 0) / l.length, y: l.reduce((n, p) => n + p.y, 0) / l.length }, 6, `rgba(255,215,94,${now ? 0.4 : 0.14})`, 'rgba(255,215,94,.7)', 1.5); });
+    if (st) zone(st, 2.4, TOP.LAND, (now) => { const l = r.d.hits.filter((x) => x.ab === st.ab && Math.abs(x.t - st.t) < 0.3 && r.P[x.tgt]).map((x) => r.at(x.tgt, Math.min(t, st.t))).filter(Boolean); if (l.length) circle({ x: l.reduce((n, p) => n + p.x, 0) / l.length, y: l.reduce((n, p) => n + p.y, 0) / l.length }, 6, `rgba(255,215,94,${now ? 0.4 : 0.14})`, 'rgba(255,215,94,.7)', 1.5); });
   };
   const over = (r, t, { hot, circle, text, pt, COL }) => {
     circle(C, 1.4, 'rgba(255,107,98,.25)', COL.danger, 1.5);

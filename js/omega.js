@@ -181,13 +181,13 @@
     const { hot, circle, cone } = G;
     r.sets.forEach((q, i) => {
       const from = i ? r.sets[0].t + 0.3 : 9.5;
-      if (!hot(from, q.t + 0.4)) return;
+      if (!hot(from, q.t + 0.7)) return;
       const live = t > q.t - 0.3;
       for (const z of q.zones) draw(z, live, G);
     });
-    if (r.mon && hot(r.mon.t0, r.mon.t1 + 0.3)) cone(C, r.mon.h, 90 * D, 60, 'rgba(255,181,71,.13)');
+    if (r.mon && hot(r.mon.t0, r.mon.t1 + 0.7)) cone(C, r.mon.h, 90 * D, 60, 'rgba(255,181,71,.13)');
     for (const h of r.mh) if (hot(h.t - 0.3, h.t + 0.6)) { const q = r.at(h.tgt, h.t); if (q) circle(q, 7, 'rgba(255,181,71,.25)'); }
-    if (hot(39, r.tBlast + 0.5)) for (const id of r.carriers(t)) { const q = r.at(id, Math.min(t, r.tBlast)); if (q) circle(q, 15, t > r.tBlast - 0.3 ? 'rgba(255,107,98,.3)' : 'rgba(255,107,98,.09)', 'rgba(255,107,98,.5)', 1); }
+    if (hot(39, r.tBlast + 0.7)) for (const id of r.carriers(t)) { const q = r.at(id, Math.min(t, r.tBlast)); if (q) circle(q, 15, t > r.tBlast - 0.3 ? 'rgba(255,107,98,.3)' : 'rgba(255,107,98,.09)', 'rgba(255,107,98,.5)', 1); }
   };
 
   const over = (r, t, G) => {

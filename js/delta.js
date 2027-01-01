@@ -122,16 +122,22 @@
     const wipeFists = uniq([...d.casts, ...d.hits].filter((c) => c.ab === A.FIST_WIPE).map((c) => c.id));
     const tBoom = boom.length ? boom[0].t : 23.3;
     const owner = (fid) => fists.find((s) => s.id === fid)?.owner;
+    const PAIR = 2; // écart maximal entre deux poings appariés, en yalms : au plus 1,4 sur 64 paires réussies, au moins 2,1 sur 8 paires ratées
+    // Flaque : là où était le porteur quand le poing s'est posé. Sans ce lieu (FFLogs), on retrouve le porteur par le point d'apparition du poing.
+    const held = new Map();
+    for (const q of boom.flatMap((c) => ids.map((id) => ({ c, id, r: dist(at(id, tFists ?? 11.1) || { x: 0, y: 0 }, c) }))).sort((a, b) => a.r - b.r)) if (!held.has(q.c) && ![...held.values()].includes(q.id)) held.set(q.c, q.id);
+    const booms = boom.map((c) => { const q = c.tx ? { x: c.tx, y: c.ty } : at(owner(c.id) ?? held.get(c), c.t); return q && { x: q.x, y: q.y, t: c.t, wipe: c.ab === A.FIST_WIPE, by: owner(c.id) }; }).filter(Boolean);
+    const fistAt = (id) => booms.find((b) => b.by === id) || at(id, tBoom);
     if (wipeFists.length) {
       const bad = wipeFists.map(owner).filter(Boolean);
       const why = bad.map((id) => {
-        const me = at(id, tBoom);
-        const o = ids.filter((x) => x !== id && P[x].fist).map((x) => ({ x, r: dist(me, at(x, tBoom) || { x: 0, y: 0 }) })).sort((a, b) => a.r - b.r);
+        const me = fistAt(id);
+        const o = ids.filter((x) => x !== id && P[x].fist).map((x) => ({ x, r: dist(me, fistAt(x) || { x: 0, y: 0 }) })).sort((a, b) => a.r - b.r);
         const opp = o.find((e) => P[e.x].fist !== P[id].fist);
-        if (o[0] && o[0].r < 3 && P[o[0].x].fist === P[id].fist && !(opp?.r < 3)) return `{${id}} stackait avec {${o[0].x}}, poing du même type`;
+        if (o[0] && o[0].r < PAIR && P[o[0].x].fist === P[id].fist && !(opp?.r < PAIR)) return `{${id}} stackait avec {${o[0].x}}, poing du même type`;
         return opp ? `{${id}} était à ${opp.r.toFixed(1)} y du poing opposé le plus proche ({${opp.x}})` : `{${id}} n’avait aucun poing opposé`;
       });
-      add('fists', tBoom, 'Poings', 'fail', `Unmitigated Explosion sur ${wipeFists.length} poing${wipeFists.length > 1 ? 's' : ''}.${why.length ? ` ${why.join(' ; ')}.` : ''}`, bad);
+      add('fists', tBoom, 'Poings', 'fail', `Unmitigated Explosion sur ${wipeFists.length} poing${wipeFists.length > 1 ? 's' : ''}.${why.length ? ` ${why.join(' ; ')}. Deux poings opposés doivent presque se superposer (moins de ${PAIR} y).` : ''}`, bad);
     } else if (boom.length) {
       const eaten = uniq(hitsOf([A.FIST_OK]).map((h) => h.tgt));
       const sw = swaps.filter((x) => x.need).map((x) => `les ${x.color === 'green' ? 'verts' : 'bleus'} intérieurs (${nm(x.ids)})`);
@@ -283,7 +289,7 @@
       swivel && { t: swivel.t1, depth: TOP.depth.cone(swivel, swivel.h, swivel.half), hit: struckBy([A.SWIVEL_R, A.SWIVEL_L], 30, 99) },
     ].filter((q) => q && reached(q.t + 0.3)));
 
-    return { ...x0, F, pairs, fists, tFists, tBoom, tAct, arms, armUnits, beetle, final, eyeUnit, holder, bossMon, swivel, near, far, bdT,
+    return { ...x0, F, pairs, fists, booms, tFists, tBoom, tAct, arms, armUnits, beetle, final, eyeUnit, holder, bossMon, swivel, near, far, bdT,
              bdHit: bd[0]?.t ?? null, pileT: d.hits.find((h) => h.ab === A.PILE)?.t ?? null, monT: mh[0]?.t ?? null, swaps, ...finish(50) };
   };
 
@@ -338,8 +344,8 @@
 
   // Zones, dessinées sous les joueurs et limitées à l'arène.
   const under = (r, t, { hot, circle, ray, cone, COL }) => {
-    if (r.eyeUnit && r.F && hot(18, 23.5)) ray({ x: 100 + r.F.eye.x * 20, y: 100 + r.F.eye.y * 20 }, ang({ x: -r.F.eye.x, y: -r.F.eye.y }), 8, 40, t > 23 ? 'rgba(255,107,98,.5)' : 'rgba(255,107,98,.16)');
-    if (r.swivel && hot(r.swivel.t0, r.swivel.t1 + 0.4)) cone(r.swivel, r.swivel.h, r.swivel.half, 60, t > r.swivel.t1 - 0.3 ? 'rgba(255,107,98,.42)' : 'rgba(255,107,98,.18)');
+    if (r.eyeUnit && r.F && hot(21.9, 23.9)) ray({ x: 100 + r.F.eye.x * 20, y: 100 + r.F.eye.y * 20 }, ang({ x: -r.F.eye.x, y: -r.F.eye.y }), 8, 40, t > 23.1 ? 'rgba(255,107,98,.5)' : 'rgba(255,107,98,.16)');
+    if (r.swivel && hot(r.swivel.t0, r.swivel.t1 + 0.8)) cone(r.swivel, r.swivel.h, r.swivel.half, 60, t > r.swivel.t1 - 0.3 ? 'rgba(255,107,98,.42)' : 'rgba(255,107,98,.18)');
     if (r.bossMon && hot(r.bossMon.t0, (r.monT ?? r.bossMon.t0 + 10) + 0.4)) cone(r.bossMon, r.bossMon.h, 90 * D, 60, 'rgba(255,181,71,.13)');
     if (r.holder && r.bossMon && hot(r.bossMon.t0, (r.monT ?? r.bossMon.t0 + 10) + 0.4)) {
       const q = r.at(r.holder, t);
@@ -350,13 +356,14 @@
       const k = Math.floor((t - a.t - 2.5) / 0.58);
       if (k >= 0 && k < 6) ray(a, a.h + a.rot * k, 4, 60, 'rgba(255,107,98,.4)');
     }
-    for (const c of r.d.casts) if (['7AFA', '7AFB'].includes(c.ab) && hot(c.t, c.t + 3.2)) circle(c, 3, c.ab === '7AFB' ? 'rgba(255,107,98,.55)' : 'rgba(255,181,71,.3)');
+    // Posée à la fin des poings, la flaque explose 3 s plus tard.
+    for (const c of r.booms) if (hot(c.t, c.t + 3 + TOP.LAND)) { const now = t > c.t + 2.9; circle(c, 3, c.wipe || now ? 'rgba(255,107,98,.5)' : 'rgba(255,181,71,.22)', c.wipe || now ? COL.danger : COL.amber, 1.5); }
     if (r.bdT && r.bdHit !== null && hot(r.bdHit - 0.2, r.bdHit + 0.7)) circle(r.at(r.bdT, r.bdHit), 5, 'rgba(255,107,98,.35)');
-    if (r.pileT !== null && hot(r.pileT - 3, r.pileT + 0.6)) {
+    if (r.pileT !== null && hot(r.pileT - 3, r.pileT + 0.9)) {
       const l = r.ids.filter((id) => r.P[id].pile);
       if (l.length) { const q = l.map((id) => r.at(id, r.pileT)); circle({ x: q.reduce((x, p) => x + p.x, 0) / q.length, y: q.reduce((y, p) => y + p.y, 0) / q.length }, 6, null, COL.blue, 2); }
     }
-    if (r.monT !== null && hot(r.monT - 0.4, r.monT + 0.6)) for (const id of r.ids) if (r.P[id].monHits) circle(r.at(id, r.monT), 7, 'rgba(255,181,71,.22)');
+    if (r.monT !== null && hot(r.monT - 0.4, r.monT + 0.7)) for (const id of r.ids) if (r.P[id].monHits) circle(r.at(id, r.monT), 7, 'rgba(255,181,71,.22)');
   };
 
   const over = (r, t, { g, s, pt, hot, circle, text, npcOn, COL }) => {

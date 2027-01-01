@@ -55,10 +55,10 @@
       npc[id] = { name, ...p, h };
       push(T0 + t, '03', id, name, '00', '64', '0000', '00', '', nameId, baseId, 44, 44, 0, 10000, '', '', p.x.toFixed(2), p.y.toFixed(2), '0.00', h.toFixed(2));
     };
-    const cast = (t, id, ab, name, dur, h) => {
+    const cast = (t, id, ab, name, dur, h, aim = npc[id]) => {
       const n = npc[id], hh = h ?? n.h;
       push(T0 + t, '20', id, n.name, ab, name, id, n.name, dur.toFixed(3), n.x.toFixed(2), n.y.toFixed(2), '0.00', hh.toFixed(2));
-      push(T0 + t, '263', id, ab, n.x.toFixed(3), n.y.toFixed(3), '0.000', hh.toFixed(3));
+      push(T0 + t, '263', id, ab, aim.x.toFixed(3), aim.y.toFixed(3), '0.000', hh.toFixed(3));
     };
     let seq = 0x5000;
     const ability = (t, id, ab, name, targets, dmg = 0) => {
@@ -123,7 +123,7 @@
     const signs = (t0, t1, map) => Object.entries(map).forEach(([k, i]) => { for (const [t, a] of [[t0, 'Add'], [t1, 'Delete']]) raw(t, '29', a, k, pid(0), roster[0][0], pid(i), roster[i][0]); });
     const text = () => { out.sort((a, b) => a[0] - b[0] || a[1] - b[1]); return out.map((o) => o[2]).join('\n') + '\n'; };
 
-    out.push([-30, -2, `01|${ts(-30)}|462|the Omega Protocol (Ultimate)|0000000000000000`]);
+    out.push([-30, -2, `01|${ts(-30)}|462|the Omega Protocol (Ultimate)|0000000000000000`], [-30, -1.5, `02|${ts(-30)}|${TOP.SIM}|Simulation|`]);
     [['0', 0], ['1', 90], ['2', 180], ['3', 270], ['4', 45], ['5', 135], ['6', 225], ['7', 315]].forEach(([k, a]) => {
       const p = { x: 100 + (k < 4 ? 10 : 14.14) * Math.sin(a * D), y: 100 - (k < 4 ? 10 : 14.14) * Math.cos(a * D) };
       push(-20, '28', 'Add', k, pid(0), roster[0][0], p.x.toFixed(2), p.y.toFixed(2), '0.00');
@@ -215,15 +215,14 @@
     const failed = [];
     for (let i = 0; i < 8; i++) {
       const id = `4000004${i}`;
-      Object.assign(npc[id], posL(i, 23.3));
-      if (paired(i)) cast(23.3, id, '7AFA', 'Explosion', 2.7); else { failed.push(i); cast(23.3, id, '7AFB', 'Unmitigated Explosion', 2.7); }
+      if (paired(i)) cast(23.3, id, '7AFA', 'Explosion', 2.7, undefined, posL(i, 23.3)); else { failed.push(i); cast(23.3, id, '7AFB', 'Unmitigated Explosion', 2.7, undefined, posL(i, 23.3)); }
     }
     let end = 60;
     if (failed.length) {
       ability(26.4, `4000004${failed[0]}`, '7AFB', 'Unmitigated Explosion', live(26.4), 999999);
       end = 29;
     } else {
-      for (let i = 0; i < 8; i++) ability(26.4, `4000004${i}`, '7AFA', 'Explosion', live(26.4).filter((j) => dst(posL(j, 26.4), npc[`4000004${i}`]) < 3), 150000);
+      for (let i = 0; i < 8; i++) ability(26.4, `4000004${i}`, '7AFA', 'Explosion', live(26.4).filter((j) => dst(posL(j, 26.4), posL(i, 23.3)) < 3), 150000);
       gain(23.4, 'D7C', 'Oversampled Wave Cannon Loading', 9999, 5);
       cast(23.6, '40000031', '7B96', 'Oversampled Wave Cannon', 9.7);
       addNpc(23.5, '40000011', 'Omega-M', 7633, 15714, T(0, 0), eyeH);

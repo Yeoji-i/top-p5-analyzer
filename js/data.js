@@ -6,6 +6,12 @@ TOP.ZONE = '462';
 // Marqueurs de terrain par défaut : A au nord, 1 au nord-est. L'API FFLogs ne donne pas ceux du pull.
 TOP.WAYMARKS = { 0: { x: 100, y: 86 }, 1: { x: 114, y: 100 }, 2: { x: 100, y: 114 }, 3: { x: 86, y: 100 }, 4: { x: 110, y: 90 }, 5: { x: 110, y: 110 }, 6: { x: 90, y: 110 }, 7: { x: 90, y: 90 } };
 TOP.C = { x: 100, y: 100, r: 20 };
+// Retard des positions de joueurs notées par ACT, en secondes, face à ce que juge le serveur. Mesuré sur trois soirées
+// de deux façons : qui est touché face à qui est dedans, et le lieu des flaques face au joueur visé. net : lignes réseau ; mem : lignes 261, lues dans la mémoire du jeu, en avance.
+// own : le joueur qui enregistre le log. Un pull simulé a des positions exactes : son joueur est TOP.SIM.
+TOP.LATE = { net: 0.15, mem: -0.3, own: { net: 0, mem: -0.45 } };
+TOP.SIM = '00000000';
+TOP.LAND = 0.65; // entre le jugement d'une attaque et l'arrivée des dégâts, quand le log ne le dit pas
 
 TOP.A = {
   // P1

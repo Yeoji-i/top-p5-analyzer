@@ -249,15 +249,16 @@
     analyze: panto,
     expected: (r, id, t) => { const R = waveAt(r, t); return !r.other && R && t > R.t - 2 ? R.seat[id] || null : null; },
     under: (r, t, { circle, ray, cone }) => {
-      for (const f of r.flames) if (t > f.start && t < f.t + 0.3) cone(r.B, f.h, 30 * D, 45, `rgba(255,107,98,${t > f.t - 0.4 ? 0.45 : t > f.t - 2.1 ? 0.2 : 0.08})`);
+      for (const f of r.flames) if (t > f.start && t < f.t + TOP.LAND) cone(r.B, f.h, 30 * D, 45, `rgba(255,107,98,${t > f.t - 0.4 ? 0.45 : t > f.t - 2.1 ? 0.2 : 0.08})`);
+      for (const c of r.d.casts) if (c.ab === A.PUDDLE1 && c.tx && t > c.t && t < c.t + 3 + TOP.LAND) circle({ x: c.tx, y: c.ty }, 5, `rgba(255,107,98,${t > c.t + 2.9 ? 0.3 : 0.1})`);
       const R = waveAt(r, t);
       if (R && t > R.t - 3) {
         const live = t > R.t - 0.4;
         for (const q of R.lines) { const p = r.at(q.c, Math.min(t, q.t)); if (p) ray(r.B, live ? q.h : ang(sub(p, r.B)), HALF, 45, `rgba(100,173,255,${live ? 0.4 : 0.15})`); }
         for (const m of R.missiles) { const p = r.at(m.c, Math.min(t, m.t)); if (p) circle(p, MISSILE, `rgba(255,181,71,${live ? 0.4 : 0.15})`, 'rgba(255,181,71,.7)', 1); }
       }
-      for (const h of r.busts) if (Math.abs(h.t - t) < 0.35 && r.P[h.tgt].role === 'tank') { const p = r.at(h.tgt, h.t); if (p) cone(r.B, ang(sub(p, r.B)), 60 * D, 45, 'rgba(180,120,255,.10)'); }
-      for (const q of r.lasers) if (t > q.t - 3 && t < q.t + 0.4) for (const id of q.hit) { const p = r.at(id, Math.min(t, q.t)); if (p) ray(r.B, ang(sub(p, r.B)), HALF, 45, `rgba(100,173,255,${t > q.t - 0.4 ? 0.4 : 0.14})`); }
+      for (const h of r.busts) if (t > h.t - 0.35 && t < h.t + TOP.LAND && r.P[h.tgt].role === 'tank') { const p = r.at(h.tgt, h.t); if (p) cone(r.B, ang(sub(p, r.B)), 60 * D, 45, 'rgba(180,120,255,.10)'); }
+      for (const q of r.lasers) if (t > q.t - 3 && t < q.t + TOP.LAND) for (const id of q.hit) { const p = r.at(id, Math.min(t, q.t)); if (p) ray(r.B, ang(sub(p, r.B)), HALF, 45, `rgba(100,173,255,${t > q.t - 0.4 ? 0.4 : 0.14})`); }
     },
     over: (r, t, { circle, COL }) => circle(r.B, 1.4, 'rgba(255,107,98,.35)', COL.danger, 1.5),
     north: null, pairLine: () => null,

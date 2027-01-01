@@ -152,11 +152,11 @@
 
   const under = (r, t, G) => {
     const { hot, circle, ray } = G;
-    if (hot(7, r.tDodge + 0.4)) for (const z of r.zones) draw(z, t > r.tDodge - 0.3, G);
+    if (hot(7, r.tDodge + 0.7)) for (const z of r.zones) draw(z, t > r.tDodge - 0.3, G);
     if (r.F && hot(4, r.tLaser + 0.5)) ray(polar(r.F, 0, 24), ang(r.F.eye) + Math.PI, 8, 60, `rgba(255,107,98,${t > r.tLaser - 0.3 ? 0.4 : 0.1})`);
-    if (hot(r.tFire - 1.5, r.tFire + 0.5)) for (const id of r.ids) { const q = r.alive(id, t) && r.at(id, t); if (q) circle(q, 7, `rgba(255,181,71,${t > r.tFire - 0.2 ? 0.25 : 0.1})`); }
-    if (hot(18.5, r.tBlade + 0.4)) for (const b of r.blades) circle(b, 10, `rgba(100,173,255,${t > r.tBlade - 0.3 ? 0.35 : 0.13})`);
-    if (hot(17.8, r.tStack + 0.5)) for (const id of r.preys) { const q = r.at(id, t); if (q) circle(q, 6, `rgba(255,215,94,${t > r.tStack - 0.3 ? 0.4 : 0.14})`, 'rgba(255,215,94,.7)', 1.5); }
+    if (hot(r.tFire - 1.5, r.tFire + 0.7)) for (const id of r.ids) { const q = r.alive(id, t) && r.at(id, Math.min(t, r.tFire)); if (q) circle(q, 7, `rgba(255,181,71,${t > r.tFire - 0.2 ? 0.25 : 0.1})`); }
+    if (hot(18.5, r.tBlade + 0.7)) for (const b of r.blades) circle(b, 10, `rgba(100,173,255,${t > r.tBlade - 0.3 ? 0.35 : 0.13})`);
+    if (hot(17.8, r.tStack + 0.7)) for (const id of r.preys) { const q = r.at(id, Math.min(t, r.tStack)); if (q) circle(q, 6, `rgba(255,215,94,${t > r.tStack - 0.3 ? 0.4 : 0.14})`, 'rgba(255,215,94,.7)', 1.5); }
   };
   const over = (r, t, G) => {
     const { hot, circle, npcOn, COL } = G;

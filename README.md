@@ -51,6 +51,13 @@ Clavier : espace pour lire ou mettre en pause, flèches pour avancer de 0,25 s (
 - FFLogs : l'API ne les donne pas (contrôlé en décembre 2026, seule la page de replay du site les a). Le replay montre une disposition par défaut et le dit sous le schéma.
 - FFLogs compte la limit break parmi les joueurs d'un combat : elle est écartée à l'import.
 
+### Instants et lieux
+
+- Une zone devient vive au moment où le serveur juge qui est dedans. Les dégâts arrivent 0,3 à 1 s plus tard (ligne 37 d'ACT, 0,65 s par défaut) : l'anneau rouge autour du joueur le montre, comme à l'écran en jeu.
+- Les positions des joueurs dans un log ACT ne sont pas toutes au même instant : les lignes 261 ont environ 0,45 s d'avance sur les autres. Elles sont recalées (`TOP.LATE`), avec un réglage à part pour celui qui enregistre, connu par la ligne 02. Mesuré sur trois soirées. FFLogs ne dit pas qui enregistre : ce joueur y garde un écart d'environ 0,15 s.
+- Une flaque visée est dessinée au lieu donné par la ligne 263. La position du lanceur peut être ancienne : un poing de Delta reste noté là où il est apparu, parfois à 20 y de son explosion. Avec FFLogs, ce lieu est celui du porteur, retrouvé par le point d'apparition.
+- Poings de Delta : au plus 1,4 y entre les deux poings de 64 paires réussies, au moins 2,1 y pour 8 paires ratées.
+
 ### Positions estimées
 
 - FFLogs ne donne une position que lorsqu'un joueur agit ou est touché. Boss inciblable, l'écart entre deux positions dépasse souvent 4 s (Party Synergy, Sigma). Le trajet entre les deux est une supposition.

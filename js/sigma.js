@@ -298,7 +298,7 @@
       for (let k = 0; k < 14; k++) if (t >= time(k) - 0.1 && t < (k < 13 ? time(k + 1) - 0.1 : time(13) + 0.5)) beam(k, 'rgba(255,107,98,.4)');
     }
     // Lames ou croix
-    if (r.dbl && hot(r.dbl.t, r.dbl.t1 + 0.4)) {
+    if (r.dbl && hot(r.dbl.t, r.dbl.t1 + 0.7)) {
       const { x, y, steel } = r.dbl, h = r.dbl.h2 ?? r.dbl.h, fill = t > r.dbl.t1 - 0.2 ? 'rgba(180,120,255,.4)' : 'rgba(180,120,255,.2)';
       if (steel) for (const b of [90 * D, -90 * D]) { const v = dir(h + b); ray({ x: x + 4 * v.x, y: y + 4 * v.y }, h + b, 40, 40, fill); }
       else for (let i = 0; i < 4; i++) ray({ x, y }, h + i * 90 * D, 5, 60, fill);

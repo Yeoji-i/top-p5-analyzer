@@ -96,8 +96,11 @@
     const ev = lines.find((f) => (f[0] === '21' || f[0] === '22') && f[4] === castId);
     const t0 = ev ? TOP.time(ev[1]) : cap.cast + 5000;
     const num = (s) => (s === '' || s === undefined ? NaN : +s);
-    const place = (id, t, x, y, h) => {
-      if (!(x > 60 && x < 140 && y > 60 && y < 140)) return;
+    const late = (id, mem) => { if (id?.[0] !== '1' || cap.me === TOP.SIM) return 0; const l = id === cap.me ? TOP.LATE.own : TOP.LATE; return mem ? l.mem : l.net; };
+    const inside = (x, y) => x > 60 && x < 140 && y > 60 && y < 140;
+    const place = (id, at, x, y, h, mem) => {
+      if (!inside(x, y)) return;
+      const t = at - late(id, mem);
       (d.pos[id] ??= []).push({ t, x, y, h });
     };
     const life = (id, t, hp, max) => {
@@ -113,6 +116,7 @@
       }
     };
     sign(-Infinity);
+    const due = {}; // coups dont les dégâts ne sont pas encore arrivés
     const spawned = new Set();
     const spawn = (id, t, x, y) => { if (!spawned.has(id)) { spawned.add(id); d.spawns.push({ id, t, x, y }); } };
 
@@ -131,14 +135,17 @@
           break;
         case '263': {
           const c = d.casts.findLast((c) => c.id === id && c.ab === f[3]);
-          if (c && t - c.t < 0.5 && f[7]) c.h2 = +f[7];
+          if (!c || t - c.t > 0.5) break;
+          if (f[7]) c.h2 = +f[7];
+          // Lieu visé. La position du lanceur, elle, peut être ancienne : un poing de Delta reste noté là où il est apparu.
+          if (inside(+f[4], +f[5])) Object.assign(c, { tx: +f[4], ty: +f[5] });
           break;
         }
         case '21': case '22': {
           place(f[6], t, num(f[30]), num(f[31]), num(f[33]));
           place(id, t, num(f[40]), num(f[41]), num(f[43]));
           if (f[6]?.[0] === '1') life(f[6], t, num(f[24]), num(f[25]));
-          if (id[0] === '4') d.hits.push({ t, id, ab: f[4], tgt: f[6], x: num(f[40]), y: num(f[41]), h: num(f[43]), ...readEffects(f) });
+          if (id[0] === '4') { const h = { t, land: t + TOP.LAND, id, ab: f[4], tgt: f[6], x: num(f[40]), y: num(f[41]), h: num(f[43]), ...readEffects(f) }; d.hits.push(h); if (f[44]) due[f[44] + f[6]] = h; }
           break;
         }
         case '24': life(id, t, num(f[7]), num(f[8])); place(id, t, num(f[13]), num(f[14]), num(f[16])); break;
@@ -149,7 +156,7 @@
         case '29': TOP.trackSign(f, held); sign(t); break;
         case '27': d.icons.push({ t, id, icon: f[6] }); break;
         case '35': d.tethers.push({ t, a: f[2], b: f[4], k: f[8] }); break;
-        case '37': life(id, t, num(f[5]), num(f[6])); place(id, t, num(f[11]), num(f[12]), num(f[14])); break;
+        case '37': if (due[f[4] + id]) { due[f[4] + id].land = t; delete due[f[4] + id]; } life(id, t, num(f[5]), num(f[6])); place(id, t, num(f[11]), num(f[12]), num(f[14])); break;
         case '38': life(id, t, num(f[5]), num(f[6])); place(id, t, num(f[11]), num(f[12]), num(f[14])); break;
         case '39': life(id, t, num(f[4]), num(f[5])); place(id, t, num(f[10]), num(f[11]), num(f[13])); break;
         case '261': {
@@ -162,7 +169,7 @@
           }
           if (kv.PosX || kv.PosY) {
             const prev = d.pos[nid]?.at(-1);
-            place(nid, t, kv.PosX ? +kv.PosX : prev?.x, kv.PosY ? +kv.PosY : prev?.y, kv.Heading ? +kv.Heading : prev?.h);
+            place(nid, t, kv.PosX ? +kv.PosX : prev?.x, kv.PosY ? +kv.PosY : prev?.y, kv.Heading ? +kv.Heading : prev?.h, true);
           }
           break;
         }
